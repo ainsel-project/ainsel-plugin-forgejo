@@ -60,7 +60,7 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
                   href={item.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="forgejo-item-link"
+                  className="forgejo-item-link text-link"
                   aria-label={`Open #${number} on Forgejo`}
                   style={{ flex: "0 0 auto" }}
                 >

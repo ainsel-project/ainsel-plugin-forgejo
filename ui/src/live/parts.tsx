@@ -17,13 +17,7 @@ import type { Run } from "../api";
 export function ThreadLink({ run, label }: { run: Run; label?: string }) {
   const text = label ?? `${subjectLabel(run)}${run.subject.title ? ` ${run.subject.title}` : ""}`;
   return (
-    <a
-      href={run.url}
-      target="_blank"
-      rel="noreferrer"
-      className="forgejo-item-link"
-      style={{ textDecoration: "underline", textUnderlineOffset: 2 }}
-    >
+    <a href={run.url} target="_blank" rel="noreferrer" className="forgejo-item-link text-link">
       {text}
     </a>
   );

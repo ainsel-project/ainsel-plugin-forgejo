@@ -78,7 +78,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
         <div className="cluster gap-sm between">
           <span className="text-sm text-muted">
             {kindLabel} ·{" "}
-            <a href={repoUrl} target="_blank" rel="noreferrer" className="forgejo-repo-link">
+            <a href={repoUrl} target="_blank" rel="noreferrer" className="forgejo-repo-link text-link">
               {item.subject.repo}
             </a>{" "}
             <span className="forgejo-mono" style={MONO}>
@@ -104,7 +104,12 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
           ) : (
             <Tag variant={statusTone(threadNewest.status)}>{statusLabel(threadNewest.status)}</Tag>
           )}
-          <a href={item.url} target="_blank" rel="noreferrer" className="forgejo-item-link text-sm text-strong">
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noreferrer"
+            className="forgejo-item-link text-sm text-strong text-link"
+          >
             Open on Forgejo ↗
           </a>
         </div>
@@ -225,7 +230,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
                       href={pr.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="forgejo-item-link"
+                      className="forgejo-item-link text-link"
                       aria-label={`Open #${pr.subject.number} on Forgejo`}
                     >
                       ↗

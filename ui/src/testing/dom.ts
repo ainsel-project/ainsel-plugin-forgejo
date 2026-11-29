@@ -33,6 +33,7 @@ const CONSOLE_LAYOUT = new Set([
   "flush",
   "grow",
   "wide",
+  "text-link",
   "text-muted",
   "text-soft",
   "text-sm",

@@ -125,7 +125,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
         <div className="forgejo-hint text-sm text-soft">
           <p>Recent Deliveries:</p>
           <p>
-            <a href={hookUrl} target="_blank" rel="noopener noreferrer">
+            <a className="text-link" href={hookUrl} target="_blank" rel="noopener noreferrer">
               {hookUrl}
             </a>
           </p>
@@ -236,7 +236,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
           come back here from the installs list.
         </p>
         <p style={{ margin: "0.5rem 0 0" }}>
-          <a href={hookUrl} target="_blank" rel="noopener noreferrer">
+          <a className="text-link" href={hookUrl} target="_blank" rel="noopener noreferrer">
             Open the webhook settings
           </a>{" "}
           to see Recent Deliveries in Forgejo.

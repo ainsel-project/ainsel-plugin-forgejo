@@ -96,7 +96,7 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
             }}
           >
             <li>
-              <a href={orgUrl} target="_blank" rel="noopener noreferrer">
+              <a className="text-link" href={orgUrl} target="_blank" rel="noopener noreferrer">
                 Open {install.org} in Forgejo
               </a>{" "}
               and open an issue, or comment on one, to see the agents respond.

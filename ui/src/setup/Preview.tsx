@@ -47,7 +47,7 @@ const OP_COLUMNS = [
       </span>
     ),
   },
-  { key: "kind", header: "Kind", cell: (row: OpRow) => <span style={{ color: "var(--ink-2)" }}>{row.kind}</span> },
+  { key: "kind", header: "Kind", cell: (row: OpRow) => <span className="text-soft">{row.kind}</span> },
   {
     key: "name",
     header: "Name",
@@ -56,7 +56,7 @@ const OP_COLUMNS = [
   {
     key: "detail",
     header: "Detail",
-    cell: (row: OpRow) => <span style={{ color: "var(--ink-2)" }}>{row.detail}</span>,
+    cell: (row: OpRow) => <span className="text-soft">{row.detail}</span>,
   },
 ];
 
@@ -114,10 +114,10 @@ export function Preview({ plan, applying = false, onApply, onBack, agentLabel }:
   ];
 
   return (
-    <div className="forgejo-preview" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="forgejo-preview stack">
       {/* The shape of the plan in five counts. Blocking and warnings are green and quiet when there
           are none, so an empty count does not look like something to fix. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+      <div className="cluster gap-sm stretch">
         <Tag variant="ok">{`+${plan.create.length} to create`}</Tag>
         <Tag>{`~${plan.change.length} to change`}</Tag>
         <Tag variant={plan.delete.length > 0 ? "err" : "default"}>{`−${plan.delete.length} to delete`}</Tag>
@@ -150,7 +150,7 @@ export function Preview({ plan, applying = false, onApply, onBack, agentLabel }:
       </div>
 
       {plan.triggers.length > 0 && (
-        <div className="forgejo-preview-section" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+        <div className="forgejo-preview-section stack gap-sm">
           <h5 style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 600, color: "var(--ink-2)" }}>Triggers</h5>
           <div style={{ overflowX: "auto" }}>
             <RegisterTable

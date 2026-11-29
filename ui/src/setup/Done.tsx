@@ -52,7 +52,7 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
 
   return (
     <Panel className="forgejo-done" title="Setup complete">
-      <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      <div className="stack gap-lg">
         <Notice variant="info">
           <span className="forgejo-done-headline">
             <Tag variant="ok">✓ Installed</Tag>{" "}
@@ -60,7 +60,7 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
           </span>
         </Notice>
 
-        <div className="forgejo-done-created" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+        <div className="forgejo-done-created stack gap-sm">
           <h5 style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 600, color: "var(--ink-2)" }}>Created</h5>
           <div style={{ overflowX: "auto" }}>
             <RegisterTable
@@ -82,7 +82,7 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
           </Notice>
         )}
 
-        <div className="forgejo-next-steps" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+        <div className="forgejo-next-steps stack gap-sm">
           <h5 style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 600, color: "var(--ink-2)" }}>Next steps</h5>
           <ol
             style={{

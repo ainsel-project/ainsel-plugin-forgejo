@@ -39,10 +39,10 @@ export function SaveBar({
           }}
         >
           <span style={{ fontSize: 14, color: "var(--ink)" }}>
-            <b style={{ fontWeight: 600 }}>{`${pendingCount} unsaved ${pendingCount === 1 ? "change" : "changes"}`}</b>{" "}
-            · saved changes reach the agents on the next reconcile
+            <b className="text-strong">{`${pendingCount} unsaved ${pendingCount === 1 ? "change" : "changes"}`}</b> ·
+            saved changes reach the agents on the next reconcile
           </span>
-          <span style={{ display: "flex", gap: 8 }}>
+          <span className="cluster gap-sm stretch">
             <Button onClick={handleDiscard} disabled={saving} className="forgejo-discard-btn">
               Discard
             </Button>

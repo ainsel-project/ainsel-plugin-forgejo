@@ -157,7 +157,7 @@ export function WorkPage() {
 
       {/* The table and the detail panel sit side by side and wrap under each other on a narrow
           page. The table keeps the larger share, and the panel never grows past its maximum. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+      <div className="cluster top">
         <div style={{ flex: "999 1 640px", minWidth: 0 }}>
           <Panel className="forgejo-work-main">
             <Tabs

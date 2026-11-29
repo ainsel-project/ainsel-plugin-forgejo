@@ -14,3 +14,35 @@ export function assertEveryLabelPointsAtItsControl(screenName: string, container
     throw new Error(`${screenName}: label points at no control: ${names}`);
   }
 }
+
+// The layout classes the console publishes for plugin pages (the console's
+// docs/writing-a-plugin.md, "CSS"): the one set of unprefixed classes a page may emit.
+const CONSOLE_LAYOUT = new Set([
+  "stack",
+  "cluster",
+  "card-grid",
+  "gap-xs",
+  "gap-sm",
+  "gap-lg",
+  "between",
+  "end",
+  "top",
+  "stretch",
+  "measure",
+  "self-start",
+  "flush",
+  "grow",
+  "wide",
+  "text-muted",
+  "text-soft",
+  "text-sm",
+  "text-mono",
+  "text-strong",
+  "text-break",
+]);
+
+// Whether `cls` is one this plugin may put on the console's DOM: its own `forgejo-`
+// classes, the shared `ainsel-` layout, or a published console layout class.
+export function isAllowedClass(cls: string): boolean {
+  return cls.startsWith("forgejo-") || cls.startsWith("ainsel-") || CONSOLE_LAYOUT.has(cls);
+}

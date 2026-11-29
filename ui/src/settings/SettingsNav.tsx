@@ -61,7 +61,7 @@ export function SettingsNav({
               textAlign: "left",
             }}
           >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <span className="cluster gap-sm">
               <span
                 aria-hidden="true"
                 style={{

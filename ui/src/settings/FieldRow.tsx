@@ -107,7 +107,7 @@ export function FieldRow({
           {spec.label}
         </label>
         {spec.help && <span style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: "18px" }}>{spec.help}</span>}
-        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+        <span className="cluster gap-xs">
           <Tag>{overridden ? "Overridden" : "Default"}</Tag>
           {unsaved && <Tag variant="warn">Unsaved</Tag>}
         </span>
@@ -143,20 +143,12 @@ export function FieldRow({
               gap: 10,
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 8,
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
+            <div className="cluster gap-sm between">
               <span style={{ fontSize: 13, color: "var(--warn-ink)" }}>
-                <b style={{ fontWeight: 600 }}>Update available.</b>{" "}
+                <b className="text-strong">Update available.</b>{" "}
                 {`Plugin v${version} ships a new default for this field. Your edit, made on v${s.defaultVersion}, is kept until you adopt it.`}
               </span>
-              <span style={{ display: "flex", gap: 6 }}>
+              <span className="cluster gap-xs stretch">
                 <Button onClick={() => setComparing((c) => ({ ...c, [k]: !open }))} className="forgejo-compare-btn">
                   {open ? "Hide comparison" : "Compare"}
                 </Button>
@@ -167,14 +159,12 @@ export function FieldRow({
             </div>
             {open && (
               <CardGrid minTrackWidth={240} maxColumns={2} gap={8}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Your version</span>
+                <div className="stack gap-xs">
+                  <span className="text-sm text-soft text-strong">Your version</span>
                   <pre style={preStyle("color-mix(in srgb, var(--err) 10%, transparent)")}>{s.value}</pre>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>
-                    {`Default in v${version}`}
-                  </span>
+                <div className="stack gap-xs">
+                  <span className="text-sm text-soft text-strong">{`Default in v${version}`}</span>
                   <pre style={preStyle("color-mix(in srgb, var(--ok) 12%, transparent)")}>{s.default}</pre>
                 </div>
               </CardGrid>
@@ -183,7 +173,7 @@ export function FieldRow({
         )}
 
         {overridden && !stale && (
-          <span style={{ fontSize: 12, color: "var(--ink-2)" }}>
+          <span className="text-sm text-soft">
             Default:{" "}
             <span className="forgejo-settings-mono" title={s.default} style={{ fontFamily: MONO }}>
               {truncate(s.default)}

@@ -10,7 +10,7 @@ export function Summary({ rows, summary }: { rows: Row[]; summary: { label: stri
     <>
       {rows.length > 0 && (
         <Panel className="forgejo-work-summary">
-          <div style={{ display: "flex", flexWrap: "wrap" }}>
+          <div className="cluster gap-xs stretch">
             {summary.map((stat) => (
               <div
                 key={stat.label}
@@ -24,7 +24,7 @@ export function Summary({ rows, summary }: { rows: Row[]; summary: { label: stri
                   minWidth: 0,
                 }}
               >
-                <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>{stat.label}</span>
+                <span className="text-sm text-soft text-strong">{stat.label}</span>
                 <span
                   className="forgejo-work-stat-value"
                   style={{ fontSize: 20, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}

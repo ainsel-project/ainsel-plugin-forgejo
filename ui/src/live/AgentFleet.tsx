@@ -27,7 +27,7 @@ export function AgentFleet({
       key: "agent",
       header: "Agent",
       cell: (row: AgentRow) => (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <span className="cluster gap-sm">
           <span
             aria-hidden="true"
             style={{
@@ -46,9 +46,7 @@ export function AgentFleet({
           >
             {initials(agentName(row.agent))}
           </span>
-          <span className="forgejo-live-agent" style={{ fontWeight: 600 }}>
-            {agentName(row.agent)}
-          </span>
+          <span className="forgejo-live-agent text-strong">{agentName(row.agent)}</span>
         </span>
       ),
     },
@@ -73,9 +71,9 @@ export function AgentFleet({
           ? `${run.status} ${formatDuration(nowMs - new Date(run.start).getTime())}`
           : `failed ${formatRelative(run.end ?? run.start, clock)}`;
         return (
-          <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+          <span className="stack gap-xs">
             {run.url ? <ThreadLink run={run} /> : subjectLabel(run)}
-            <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+            <span className="text-sm text-muted">
               {run.subject.repo} · {state}
             </span>
           </span>

@@ -97,7 +97,7 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
         {`Step ${current + 1} of ${WIZARD_STEPS.length} · nothing is created until you apply the plan`}
       </p>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "1.5rem", alignItems: "flex-start" }}>
+      <div className="cluster gap-lg top">
         <ol
           aria-label="Setup steps"
           style={{
@@ -163,9 +163,9 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
                   >
                     {done ? "✓" : index + 1}
                   </span>
-                  <span style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
-                    <span style={{ fontWeight: 600 }}>{s.label}</span>
-                    <span style={{ fontSize: "0.75rem", color: "var(--ink-3)" }}>{s.sub}</span>
+                  <span className="stack gap-xs">
+                    <span className="text-strong">{s.label}</span>
+                    <span className="text-sm text-muted">{s.sub}</span>
                   </span>
                 </button>
               </li>
@@ -174,7 +174,7 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
         </ol>
 
         <div style={{ flex: "999 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+          <div className="stack gap-xs">
             <h4 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 600 }}>{info.title}</h4>
             <p style={{ margin: 0, fontSize: "0.8125rem", color: "var(--ink-2)", maxWidth: "40rem" }}>{info.desc}</p>
           </div>
@@ -209,7 +209,7 @@ export function StepFooter({ onBack, children }: { onBack?: () => void; children
       ) : (
         <span />
       )}
-      <span style={{ display: "inline-flex", flexWrap: "wrap", gap: "0.5rem" }}>{children}</span>
+      <span className="cluster gap-sm stretch">{children}</span>
     </div>
   );
 }

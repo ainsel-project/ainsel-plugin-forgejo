@@ -13,7 +13,7 @@ interface RulesProps {
 
 export function Rules({ input, setInput, onNext, onBack }: RulesProps) {
   return (
-    <div className="forgejo-rules" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+    <div className="forgejo-rules stack gap-lg">
       <FieldGrid>
         <Field
           htmlFor="rules-exclude-label"

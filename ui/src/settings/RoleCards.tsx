@@ -57,10 +57,10 @@ export function RoleCards({
   ].filter((c) => c.rows.length > 0);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+    <div className="stack">
+      <div className="stack gap-xs">
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{role.label}</h2>
-        <span style={{ fontSize: 13, color: "var(--ink-2)" }}>{role.desc}</span>
+        <span className="text-sm text-soft">{role.desc}</span>
       </div>
       {cards.map((c) => (
         <section key={c.title} style={cardStyle}>

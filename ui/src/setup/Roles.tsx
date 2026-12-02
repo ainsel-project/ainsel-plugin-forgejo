@@ -380,22 +380,8 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
             window nor a clear — so a window an admin set in the AInsel console is left alone.
             Ticking it and ticking it back off is the clear: the plan sees the row's window go
             missing and asks the hub to remove it, which is the only way one is ever removed. */}
-        <div
-          className="forgejo-hours"
-          role="group"
-          aria-label={`${roleLabel(role)} working hours`}
-          style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
-        >
-          <label
-            className="forgejo-hours-toggle"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              fontSize: "0.8125rem",
-              color: "var(--ink-2)",
-            }}
-          >
+        <div className="forgejo-hours stack gap-sm" role="group" aria-label={`${roleLabel(role)} working hours`}>
+          <label className="forgejo-hours-toggle cluster gap-sm text-sm text-soft">
             <input
               className="forgejo-hours-on"
               type="checkbox"
@@ -411,11 +397,7 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
 
           {roleData.workingHours !== undefined && (
             <>
-              <div
-                role="group"
-                aria-label={`${roleLabel(role)} working days`}
-                style={{ display: "flex", flexWrap: "wrap", gap: "0.375rem" }}
-              >
+              <div className="cluster gap-xs stretch" role="group" aria-label={`${roleLabel(role)} working days`}>
                 {DAY_PICKER.map(({ day, label }) => {
                   const checked = holdsDay(roleData.workingHours!.days, day);
                   return (
@@ -501,13 +483,9 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
 
         {/* A tool list is a group of toggles, so it is marked up as the group it is: the label
             names the set, not a member of it. */}
-        <div
-          role="group"
-          aria-label={`${roleLabel(role)} tools`}
-          style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem" }}>
-            <span style={{ fontSize: "0.8125rem", fontWeight: 500, color: "var(--ink-2)" }}>Tools</span>
+        <div className="stack gap-sm" role="group" aria-label={`${roleLabel(role)} tools`}>
+          <div className="cluster gap-sm">
+            <span className="text-sm text-soft text-strong">Tools</span>
             {choices.length > 0 && (
               <span style={{ marginLeft: "auto", display: "inline-flex", flexWrap: "wrap", gap: "0.5rem" }}>
                 <Button onClick={() => handleToolSelectAll(role, choices)} disabled={allAddableChecked}>
@@ -568,17 +546,8 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
   };
 
   return (
-    <div className="forgejo-roles" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-      <label
-        className="forgejo-use-for-all"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "0.5rem",
-          fontSize: "0.8125rem",
-          color: "var(--ink-2)",
-        }}
-      >
+    <div className="forgejo-roles stack">
+      <label className="forgejo-use-for-all cluster gap-sm text-sm text-soft">
         <input
           type="checkbox"
           checked={useForAll}

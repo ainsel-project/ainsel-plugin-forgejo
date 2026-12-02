@@ -38,7 +38,7 @@ export function Pager(props: {
       <span className="forgejo-pager-info">
         Showing {first}–{last} of {total} threads
       </span>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <div className="cluster gap-sm">
         <span>Rows per page</span>
         <Select
           aria-label="Rows per page"

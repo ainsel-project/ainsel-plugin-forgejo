@@ -51,7 +51,7 @@ function WebhookCell({ install }: { install: Install }) {
 function EventsCell({ install }: { install: Install }) {
   const coverage = install.coverage ?? {};
   return (
-    <span style={{ display: "flex", flexWrap: "wrap", gap: "0.375rem" }}>
+    <span className="cluster gap-xs stretch">
       {COVERAGE_FAMILIES.map(({ key, label }) => {
         const seen = coverage[key] !== undefined;
         return (
@@ -96,7 +96,7 @@ function columnsFor(
       key: "install",
       header: "Install",
       cell: (install: Install) => (
-        <span style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
+        <span className="stack gap-xs">
           <strong>{install.slug}</strong>
           <span style={{ fontFamily: MONO_FONT, fontSize: "0.75rem", color: "var(--ink-3)" }}>
             {`${install.baseUrl.replace(/^https?:\/\//, "")}/${install.org}`}
@@ -108,9 +108,7 @@ function columnsFor(
       key: "group",
       header: "Group",
       cell: (install: Install) => (
-        <span style={{ color: "var(--ink-2)" }}>
-          {groups.find((g) => g.id === install.groupId)?.name ?? install.groupId}
-        </span>
+        <span className="text-soft">{groups.find((g) => g.id === install.groupId)?.name ?? install.groupId}</span>
       ),
     },
     {
@@ -154,7 +152,7 @@ function columnsFor(
       key: "actions",
       header: "Actions",
       cell: (install: Install) => (
-        <span style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "flex-end", gap: "0.375rem" }}>
+        <span className="cluster gap-xs end stretch">
           <Button onClick={() => handlers.onEditInstall(install.slug)} className="forgejo-edit-btn">
             Edit
           </Button>
@@ -258,10 +256,10 @@ function OrphanCleanup({ instances }: { instances: ForgejoInstance[] }) {
           Clean up leftovers
         </Button>
       ) : (
-        <div className="forgejo-orphans-dialog" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+        <div className="forgejo-orphans-dialog stack gap-sm">
           {error && <Notice variant="err">{error}</Notice>}
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+          <div className="cluster gap-sm stretch">
             <Field htmlFor="orphans-slug" label="Slug of the removed install">
               <Input id="orphans-slug" value={slug} onChange={edit(setSlug)} placeholder="the slug the install had" />
             </Field>
@@ -302,14 +300,14 @@ function OrphanCleanup({ instances }: { instances: ForgejoInstance[] }) {
             </Field>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+          <div className="cluster gap-sm stretch">
             <Button onClick={runPlan} disabled={busy || !canAsk} className="forgejo-orphans-plan-btn">
               Show what would be deleted
             </Button>
           </div>
 
           {plan && (
-            <div className="forgejo-orphans-plan" style={{ display: "flex", flexDirection: "column", gap: "0.375rem" }}>
+            <div className="forgejo-orphans-plan stack gap-xs">
               {plan.items.length === 0 ? (
                 <Notice variant="info">Nothing was found for this slug — there is nothing to delete.</Notice>
               ) : (
@@ -320,18 +318,15 @@ function OrphanCleanup({ instances }: { instances: ForgejoInstance[] }) {
                       : `${plan.items.length} resources will be deleted:`}
                   </Notice>
                   {plan.items.map((item) => (
-                    <div
-                      key={`${item.kind}:${item.id}`}
-                      style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}
-                    >
+                    <div className="cluster gap-sm" key={`${item.kind}:${item.id}`}>
                       <Tag variant={item.kind === "hook" ? "warn" : "err"}>{item.kind}</Tag>
                       <span style={{ fontFamily: MONO_FONT, fontSize: "0.8125rem" }}>{item.name}</span>
-                      {item.detail && <span style={{ fontSize: "0.75rem", color: "var(--ink-3)" }}>{item.detail}</span>}
+                      {item.detail && <span className="text-sm text-muted">{item.detail}</span>}
                     </div>
                   ))}
                 </>
               )}
-              <div className="forgejo-dialog-buttons" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+              <div className="forgejo-dialog-buttons cluster gap-sm stretch">
                 <Button
                   onClick={runDelete}
                   disabled={busy || plan.items.length === 0}
@@ -352,7 +347,7 @@ function OrphanCleanup({ instances }: { instances: ForgejoInstance[] }) {
             </Notice>
           )}
 
-          <div className="forgejo-dialog-buttons" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+          <div className="forgejo-dialog-buttons cluster gap-sm stretch">
             <Button onClick={close} disabled={busy} className="forgejo-orphans-close-btn">
               Close
             </Button>
@@ -405,19 +400,11 @@ export function Installs({
   );
 
   return (
-    <div className="forgejo-installs" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="forgejo-installs stack">
       {/* The page's own actions. The console draws the page title; this row carries what the
           admin does on the page, and it is shown only where there is a row to act beside — the
           empty state has its own button in the panel. */}
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "0.75rem",
-        }}
-      >
+      <div className="cluster gap-sm between">
         <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--ink-2)", maxWidth: "40rem" }}>
           Connect a Forgejo organization. The plugin creates the bot accounts, webhook, agents and triggers for you.
         </p>
@@ -478,7 +465,7 @@ export function Installs({
                     placeholder="Admin token (optional)"
                   />
                 </Field>
-                <div className="forgejo-dialog-buttons" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                <div className="forgejo-dialog-buttons cluster gap-sm stretch">
                   <Button
                     onClick={() => {
                       if (removingRunning) return;

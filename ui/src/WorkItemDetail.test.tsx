@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { isAllowedClass } from "./testing/dom";
 import { WorkItemDetail } from "./WorkItemDetail";
 import type { Item, Run, Subject } from "./api";
 
@@ -220,7 +221,7 @@ describe("WorkItemDetail", () => {
     await screen.findByRole("heading", { name: "Add the widget" });
 
     for (const cls of [...container.querySelectorAll("[class]")].flatMap((el) => [...el.classList])) {
-      expect(cls.startsWith("forgejo-") || cls.startsWith("ainsel-")).toBe(true);
+      expect(isAllowedClass(cls)).toBe(true);
     }
   });
 });

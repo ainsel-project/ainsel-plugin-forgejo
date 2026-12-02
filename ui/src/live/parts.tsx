@@ -17,13 +17,7 @@ import type { Run } from "../api";
 export function ThreadLink({ run, label }: { run: Run; label?: string }) {
   const text = label ?? `${subjectLabel(run)}${run.subject.title ? ` ${run.subject.title}` : ""}`;
   return (
-    <a
-      href={run.url}
-      target="_blank"
-      rel="noreferrer"
-      className="forgejo-item-link"
-      style={{ textDecoration: "underline", textUnderlineOffset: 2 }}
-    >
+    <a href={run.url} target="_blank" rel="noreferrer" className="forgejo-item-link text-link">
       {text}
     </a>
   );
@@ -34,19 +28,15 @@ export function ThreadLink({ run, label }: { run: Run; label?: string }) {
 export function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <Panel className="forgejo-live-stat-card">
-      <div className="forgejo-live-stat" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span className="forgejo-live-stat-label" style={{ fontSize: 13, color: "var(--ink-2)", fontWeight: 500 }}>
-          {label}
-        </span>
+      <div className="forgejo-live-stat stack gap-xs">
+        <span className="forgejo-live-stat-label text-sm text-soft text-strong">{label}</span>
         <b
           className="forgejo-live-stat-value"
           style={{ fontSize: 26, lineHeight: "32px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
         >
           {value}
         </b>
-        <span className="forgejo-live-stat-sub" style={{ fontSize: 12, color: "var(--ink-3)" }}>
-          {sub}
-        </span>
+        <span className="forgejo-live-stat-sub text-sm text-muted">{sub}</span>
       </div>
     </Panel>
   );

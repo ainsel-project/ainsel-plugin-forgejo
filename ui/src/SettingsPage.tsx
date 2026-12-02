@@ -108,7 +108,7 @@ export function SettingsPage() {
       className="forgejo-settings"
       title="Settings"
       right={
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <div className="cluster gap-sm">
           <SyncTag checkedAt={reconcile.checkedAt} />
           <Button
             onClick={reconcile.handleReconcile}
@@ -132,7 +132,7 @@ export function SettingsPage() {
         dismiss={reconcile.dismiss}
       />
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" }}>
+      <div className="cluster gap-lg top">
         <SettingsNav
           pane={pane}
           currentRole={currentRole}

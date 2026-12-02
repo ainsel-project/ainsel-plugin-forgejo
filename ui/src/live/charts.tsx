@@ -83,12 +83,9 @@ export function Throughput({ runs, now }: { runs: Run[]; now: number }) {
         }.`;
   return (
     <div className="forgejo-live-throughput">
-      <div
-        className="forgejo-live-legend"
-        style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 12, color: "var(--ink-2)" }}
-      >
+      <div className="forgejo-live-legend cluster stretch text-sm text-soft">
         {roles.map((role) => (
-          <span key={role} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span className="cluster gap-xs" key={role}>
             <span
               aria-hidden="true"
               style={{
@@ -193,9 +190,9 @@ export function RoleTime({ runs }: { runs: Run[] }) {
         split.map((part) => {
           const share = (part.ms / total) * 100;
           return (
-            <div key={part.role} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 500 }}>
+            <div className="stack gap-xs" key={part.role}>
+              <div className="cluster gap-sm between stretch text-sm">
+                <span className="cluster gap-sm text-strong">
                   <span
                     aria-hidden="true"
                     style={{
@@ -231,7 +228,7 @@ export function RoleTime({ runs }: { runs: Run[] }) {
           fontSize: 13,
         }}
       >
-        <span style={{ color: "var(--ink-2)" }}>Spend · 24h</span>
+        <span className="text-soft">Spend · 24h</span>
         <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
           {formatCost(spend.costUsd, spend.known)}
           {spend.unpriced > 0 ? (

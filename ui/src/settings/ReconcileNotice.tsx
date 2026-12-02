@@ -38,16 +38,8 @@ export function ReconcileNotice({
         <Notice
           variant={summary.refused.length > 0 || summary.llmChecks.some((c) => c.state !== "ok") ? "warn" : "info"}
         >
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 12,
-              justifyContent: "space-between",
-              alignItems: "flex-start",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+          <div className="cluster gap-sm between top">
+            <div className="stack gap-xs">
               {summary.updated.length === 0 &&
               summary.refused.length === 0 &&
               summary.llmChecks.every((c) => c.state === "ok") ? (

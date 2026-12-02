@@ -75,17 +75,10 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
           borderBottom: "1px solid var(--rule-soft)",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+        <div className="cluster gap-sm between">
+          <span className="text-sm text-muted">
             {kindLabel} ·{" "}
-            <a href={repoUrl} target="_blank" rel="noreferrer" className="forgejo-repo-link">
+            <a href={repoUrl} target="_blank" rel="noreferrer" className="forgejo-repo-link text-link">
               {item.subject.repo}
             </a>{" "}
             <span className="forgejo-mono" style={MONO}>
@@ -105,7 +98,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
         <h3 className="forgejo-detail-title" style={{ margin: 0, fontSize: 17, lineHeight: "24px", fontWeight: 600 }}>
           {item.subject.title || number}
         </h3>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <div className="cluster gap-sm">
           {threadNewest === null ? (
             <Tag variant="stale">No runs</Tag>
           ) : (
@@ -115,8 +108,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
             href={item.url}
             target="_blank"
             rel="noreferrer"
-            className="forgejo-item-link"
-            style={{ fontSize: 13, fontWeight: 500 }}
+            className="forgejo-item-link text-sm text-strong text-link"
           >
             Open on Forgejo ↗
           </a>
@@ -215,7 +207,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
                     fontSize: 13,
                   }}
                 >
-                  <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                  <span className="stack gap-xs">
                     <button
                       type="button"
                       className="forgejo-item-open"
@@ -224,7 +216,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
                     >
                       #{pr.subject.number} {pr.subject.title ?? ""}
                     </button>
-                    <span className="forgejo-detail-pr-meta" style={{ fontSize: 12, color: "var(--ink-2)" }}>
+                    <span className="forgejo-detail-pr-meta text-sm text-soft">
                       {formatCost(pr.costUsd, pr.costKnown)} · {formatDuration(pr.durationMs)}
                     </span>
                   </span>
@@ -238,7 +230,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
                       href={pr.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="forgejo-item-link"
+                      className="forgejo-item-link text-link"
                       aria-label={`Open #${pr.subject.number} on Forgejo`}
                     >
                       ↗
@@ -259,7 +251,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
 // handle the admin would quote to the hub.
 function RunStep({ run, now, last }: { run: Run; now: Date; last: boolean }) {
   return (
-    <li style={{ display: "flex", gap: 12 }}>
+    <li className="cluster gap-sm stretch">
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 0 auto" }}>
         <span
           aria-hidden="true"
@@ -288,11 +280,11 @@ function RunStep({ run, now, last }: { run: Run; now: Date; last: boolean }) {
           gap: 2,
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
-          <span style={{ fontWeight: 600 }}>{roleName(run.role)}</span>
+        <div className="cluster gap-sm between stretch text-sm">
+          <span className="text-strong">{roleName(run.role)}</span>
           <Tag variant={statusTone(run.status)}>{statusLabel(run.status)}</Tag>
         </div>
-        <span style={{ fontSize: 12, color: "var(--ink-2)" }}>
+        <span className="text-sm text-soft">
           {run.agentName || run.agent} ·{" "}
           <span title={new Date(run.start).toLocaleString()}>{formatRelative(run.start, now)}</span>
           {" · "}
@@ -330,7 +322,7 @@ function Card({ label, value }: { label: string; value: ReactNode }) {
         borderRadius: "var(--radius-sm)",
       }}
     >
-      <span style={{ fontSize: 12, color: "var(--ink-2)" }}>{label}</span>
+      <span className="text-sm text-soft">{label}</span>
       <span
         className="forgejo-card-value"
         style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}

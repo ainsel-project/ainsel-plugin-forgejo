@@ -11,8 +11,8 @@ import type { StageState } from "./model";
 export function HandOff({ states }: { states: StageState[] }) {
   const description = STAGES.map((stage, i) => `${stage.name}: ${STAGE_WORD[states[i]]}`).join(", ");
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span role="img" aria-label={description} title={description} style={{ display: "flex", gap: 3 }}>
+    <span className="stack gap-xs">
+      <span className="cluster gap-xs stretch" role="img" aria-label={description} title={description}>
         {STAGES.map((stage, i) => (
           <span
             key={stage.role}
@@ -27,7 +27,7 @@ export function HandOff({ states }: { states: StageState[] }) {
           />
         ))}
       </span>
-      <span style={{ fontSize: 12, color: "var(--ink-2)" }}>{handOffLabel(states)}</span>
+      <span className="text-sm text-soft">{handOffLabel(states)}</span>
     </span>
   );
 }

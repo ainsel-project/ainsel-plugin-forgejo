@@ -105,7 +105,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
 
   if (verified) {
     return (
-      <div className="forgejo-connect" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <div className="forgejo-connect stack">
         {/* The verified state is an ok notice; the console's Notice has no ok variant, so the
             tick in the text is what makes it read as a success. */}
         <Notice variant="info">✓ Webhook verified at {verificationTime}</Notice>
@@ -120,12 +120,12 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
 
   if (timedOut) {
     return (
-      <div className="forgejo-connect" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <div className="forgejo-connect stack">
         <Notice variant="warn">No delivery detected after 60 seconds. Check the webhook status manually.</Notice>
-        <div className="forgejo-hint" style={{ fontSize: "0.8125rem", color: "var(--ink-2)" }}>
+        <div className="forgejo-hint text-sm text-soft">
           <p>Recent Deliveries:</p>
           <p>
-            <a href={hookUrl} target="_blank" rel="noopener noreferrer">
+            <a className="text-link" href={hookUrl} target="_blank" rel="noopener noreferrer">
               {hookUrl}
             </a>
           </p>
@@ -153,7 +153,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
   }
 
   return (
-    <div className="forgejo-connect" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="forgejo-connect stack">
       {/* The waiting state: a pulsing dot, because the screen is watching for the event and will
           turn green by itself when it lands. */}
       <style>{"@keyframes forgejo-setup-pulse{0%,100%{opacity:1}50%{opacity:.35}}"}</style>
@@ -183,8 +183,8 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
           }}
         />
         <span>
-          <strong style={{ fontWeight: 600 }}>Waiting for the first event…</strong> This turns green when Forgejo
-          delivers a webhook to the install.
+          <strong className="text-strong">Waiting for the first event…</strong> This turns green when Forgejo delivers a
+          webhook to the install.
         </span>
       </div>
 
@@ -206,7 +206,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
           fontSize: "0.875rem",
         }}
       >
-        <li style={{ display: "flex", gap: "0.625rem", alignItems: "flex-start" }}>
+        <li className="cluster gap-sm top">
           <span aria-hidden="true" style={checkNumStyle("done")}>
             ✓
           </span>
@@ -214,7 +214,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
             {`Organization webhook created on ${host}/${install.org}`}
           </span>
         </li>
-        <li style={{ display: "flex", gap: "0.625rem", alignItems: "flex-start" }}>
+        <li className="cluster gap-sm top">
           <span aria-hidden="true" style={checkNumStyle("current")}>
             2
           </span>
@@ -222,7 +222,7 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
             {`Send one event: open an issue, or comment on one, in any repository of ${install.org}.`}
           </span>
         </li>
-        <li style={{ display: "flex", gap: "0.625rem", alignItems: "flex-start" }}>
+        <li className="cluster gap-sm top">
           <span aria-hidden="true" style={checkNumStyle("todo")}>
             3
           </span>
@@ -230,13 +230,13 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
         </li>
       </ol>
 
-      <div className="forgejo-hint" style={{ fontSize: "0.8125rem", color: "var(--ink-2)" }}>
+      <div className="forgejo-hint text-sm text-soft">
         <p style={{ margin: 0 }}>
           You can finish now. The install is complete. It is marked verified when the first event arrives, and you can
           come back here from the installs list.
         </p>
         <p style={{ margin: "0.5rem 0 0" }}>
-          <a href={hookUrl} target="_blank" rel="noopener noreferrer">
+          <a className="text-link" href={hookUrl} target="_blank" rel="noopener noreferrer">
             Open the webhook settings
           </a>{" "}
           to see Recent Deliveries in Forgejo.

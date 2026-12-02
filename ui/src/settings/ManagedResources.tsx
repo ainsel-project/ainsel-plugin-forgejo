@@ -31,7 +31,7 @@ export function ManagedResources({ version }: { version: string }) {
                 key: "name",
                 header: "Resource",
                 cell: (r: Resource) => (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <span className="cluster gap-sm">
                     <svg
                       width="14"
                       height="14"

@@ -86,11 +86,8 @@ export function LivePage() {
   const latestFailure = failures[0];
 
   return (
-    <div className="forgejo-live-page" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div
-        className="forgejo-live-header"
-        style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}
-      >
+    <div className="forgejo-live-page stack">
+      <div className="forgejo-live-header cluster gap-sm between">
         <LiveStatus updatedAt={updatedAt} paused={paused} />
         <Button onClick={() => setPaused((value) => !value)} className="forgejo-live-pause">
           {paused ? "Resume" : "Pause"}
@@ -134,12 +131,12 @@ export function LivePage() {
         />
       </CardGrid>
 
-      <div className="forgejo-live-charts" style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
+      <div className="forgejo-live-charts cluster stretch">
         <div style={{ flex: "2 1 480px", minWidth: 0 }}>
           <Panel
             className="forgejo-live-spark"
             title="Throughput"
-            right={<span style={{ fontSize: 12, color: "var(--ink-3)" }}>{plural(runs.length, "run")} in 24h</span>}
+            right={<span className="text-sm text-muted">{plural(runs.length, "run")} in 24h</span>}
           >
             <Throughput runs={runs} now={nowMs} />
           </Panel>
@@ -149,7 +146,7 @@ export function LivePage() {
             className="forgejo-live-split"
             title="Agent time by role"
             right={
-              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+              <span className="text-sm text-muted">
                 {formatDuration(roleSplit(runs).reduce((total, part) => total + part.ms, 0))}
               </span>
             }

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { isAllowedClass } from "./testing/dom";
 import { WorkPage } from "./WorkPage";
 import { get } from "./testing/sdk";
 import type { Item, Run, Subject, WorkResponse } from "./api";
@@ -448,7 +449,7 @@ describe("WorkPage", () => {
     const emitted = emittedClasses(container);
     expect(emitted.length).toBeGreaterThan(0);
     for (const cls of emitted) {
-      expect(cls.startsWith("forgejo-") || cls.startsWith("ainsel-")).toBe(true);
+      expect(isAllowedClass(cls)).toBe(true);
     }
   });
 });
@@ -837,7 +838,7 @@ describe("WorkPage pagination", () => {
     const emitted = emittedClasses(container);
     expect(emitted.length).toBeGreaterThan(0);
     for (const cls of emitted) {
-      expect(cls.startsWith("forgejo-") || cls.startsWith("ainsel-")).toBe(true);
+      expect(isAllowedClass(cls)).toBe(true);
     }
   });
 });

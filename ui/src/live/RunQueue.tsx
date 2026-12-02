@@ -46,7 +46,7 @@ function queueColumns(tab: QueueTab, nowMs: number, agentName: (id: string) => s
       key: "thread",
       header: "Issue / PR",
       cell: (run: Run) => (
-        <span style={{ display: "flex", gap: 8, alignItems: "baseline", minWidth: 0 }}>
+        <span className="cluster gap-sm">
           <span style={{ color: "var(--ink-3)", whiteSpace: "nowrap" }}>{subjectLabel(run)}</span>
           {run.url ? (
             <ThreadLink run={run} label={run.subject.title || "(untitled)"} />
@@ -59,13 +59,13 @@ function queueColumns(tab: QueueTab, nowMs: number, agentName: (id: string) => s
     {
       key: "repo",
       header: "Repository",
-      cell: (run: Run) => <span style={{ color: "var(--ink-2)" }}>{run.subject.repo}</span>,
+      cell: (run: Run) => <span className="text-soft">{run.subject.repo}</span>,
     },
     {
       key: "agent",
       header: "Agent",
       cell: (run: Run) => (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+        <span className="cluster gap-sm">
           <span
             aria-hidden="true"
             style={{
@@ -128,11 +128,7 @@ export function RunQueue({
     <Panel
       className="forgejo-live-queue-panel"
       title="Run queue"
-      right={
-        <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
-          {paused ? "Paused: not refreshing" : "Refreshes every 30 s"}
-        </span>
-      }
+      right={<span className="text-sm text-muted">{paused ? "Paused: not refreshing" : "Refreshes every 30 s"}</span>}
     >
       <div style={{ marginBottom: 12 }}>
         <Tabs

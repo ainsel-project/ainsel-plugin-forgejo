@@ -46,8 +46,8 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
             }}
           >
             <KindIcon isPr={item.subject.kind === "pulls"} />
-            <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-              <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <span className="stack gap-xs">
+              <span className="cluster gap-xs">
                 <button
                   type="button"
                   className="forgejo-item-open"
@@ -60,14 +60,14 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
                   href={item.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="forgejo-item-link"
+                  className="forgejo-item-link text-link"
                   aria-label={`Open #${number} on Forgejo`}
                   style={{ flex: "0 0 auto" }}
                 >
                   ↗
                 </a>
               </span>
-              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+              <span className="text-sm text-muted">
                 {item.subject.repo}{" "}
                 <span className="forgejo-mono" style={MONO}>
                   #{number}
@@ -152,7 +152,7 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
       header: "Updated",
       width: 96,
       cell: (row: Row) => (
-        <span style={{ color: "var(--ink-2)" }} title={new Date(row.item.lastActivity).toLocaleString()}>
+        <span className="text-soft" title={new Date(row.item.lastActivity).toLocaleString()}>
           {formatRelative(row.item.lastActivity, new Date())}
         </span>
       ),

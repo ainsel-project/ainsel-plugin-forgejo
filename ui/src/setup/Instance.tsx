@@ -66,7 +66,7 @@ export function Instance({
   const canContinue = (hasInstances || !!currentBaseUrl) && (!!currentBaseUrl || !!input.baseUrl);
 
   return (
-    <div className="forgejo-instance" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+    <div className="forgejo-instance stack gap-lg">
       {isGroupBlocked && (
         <Notice variant="err">
           This group is not granted to the plugin. An admin grants it in the AInsel console under Plugins → Forgejo →

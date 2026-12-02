@@ -29,7 +29,7 @@ const ACCOUNT_COLUMNS = [
     key: "role",
     header: "Role",
     cell: (row: AccountRow) => (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
+      <span className="cluster gap-sm">
         <span
           style={{
             width: "0.5rem",
@@ -68,7 +68,7 @@ export function Accounts({ input, setInput, editing, onNext, onBack }: AccountsP
   });
 
   return (
-    <div className="forgejo-accounts" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+    <div className="forgejo-accounts stack gap-lg">
       <p className="forgejo-accounts-info" style={{ margin: 0, fontSize: "0.875rem", color: "var(--ink-2)" }}>
         {editing
           ? `Bot accounts for this install already exist in Forgejo organization "${input.org}". They are created only with a new install.`

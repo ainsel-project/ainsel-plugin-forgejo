@@ -66,11 +66,8 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
   return (
     <Panel className="forgejo-detail-page">
       <div
-        className="forgejo-detail-header"
+        className="forgejo-detail-header stack gap-sm"
         style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
           padding: "16px 20px",
           borderBottom: "1px solid var(--rule-soft)",
         }}
@@ -136,12 +133,11 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
       {item.prs.length > 0 && (
         // The cards add the thread up, so this line keeps the split readable: the issue's own
         // figures, then each nested pull request's, in the order the list below shows them.
+        // The run wrapped with a 12px between-figures gap, so it takes gap-sm rather than the
+        // tighter gap-xs, which read as one mashed line.
         <div
-          className="forgejo-detail-split"
+          className="forgejo-detail-split cluster gap-sm"
           style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "2px 12px",
             padding: "0 20px 12px",
             fontSize: 12,
             color: "var(--ink-3)",
@@ -189,18 +185,15 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
           <h4 className="forgejo-detail-section" style={SECTION_HEADING}>
             Linked pull requests
           </h4>
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          {/* List reset stays inline; the vertical run of items is the console's stack. */}
+          <ul className="stack gap-sm" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {item.prs.map((pr) => {
               const newest = newestRun(pr.runs);
               return (
                 <li
                   key={`${pr.subject.repo}#${pr.subject.number}`}
-                  className="forgejo-detail-pr"
+                  className="forgejo-detail-pr cluster between gap-sm"
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
                     padding: "10px 12px",
                     border: "1px solid var(--rule-soft)",
                     borderRadius: "var(--radius-sm)",
@@ -220,7 +213,7 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
                       {formatCost(pr.costUsd, pr.costKnown)} · {formatDuration(pr.durationMs)}
                     </span>
                   </span>
-                  <span style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 0 auto" }}>
+                  <span className="cluster gap-sm" style={{ flex: "0 0 auto" }}>
                     {newest === null ? (
                       <Tag variant="stale">No runs</Tag>
                     ) : (
@@ -252,6 +245,8 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
 function RunStep({ run, now, last }: { run: Run; now: Date; last: boolean }) {
   return (
     <li className="cluster gap-sm stretch">
+      {/* Timeline rail: a dot over a stretch-height connector line — bespoke drawing, not a
+          run of siblings, so the column stays inline. */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 0 auto" }}>
         <span
           aria-hidden="true"
@@ -271,13 +266,11 @@ function RunStep({ run, now, last }: { run: Run; now: Date; last: boolean }) {
         )}
       </div>
       <div
+        className="stack gap-xs"
         style={{
           flex: "1 1 auto",
           minWidth: 0,
           paddingBottom: last ? 0 : 14,
-          display: "flex",
-          flexDirection: "column",
-          gap: 2,
         }}
       >
         <div className="cluster gap-sm between stretch text-sm">
@@ -312,11 +305,8 @@ function roleName(role: string): string {
 function Card({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div
-      className="forgejo-card"
+      className="forgejo-card stack gap-xs"
       style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 2,
         padding: 12,
         border: "1px solid var(--rule-soft)",
         borderRadius: "var(--radius-sm)",

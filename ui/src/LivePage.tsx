@@ -132,6 +132,8 @@ export function LivePage() {
       </CardGrid>
 
       <div className="forgejo-live-charts cluster stretch">
+        {/* Weighted split: throughput wants twice the width of the role split, and the
+            cluster class only offers `grow` (unweighted), so the flex basis stays inline. */}
         <div style={{ flex: "2 1 480px", minWidth: 0 }}>
           <Panel
             className="forgejo-live-spark"

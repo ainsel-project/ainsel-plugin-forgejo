@@ -200,4 +200,22 @@ describe("SettingsPage — Forgejo instances", () => {
     await waitFor(() => expect(nameOf(rows(container)[0]).value).toBe("Primary"));
     expect(put).not.toHaveBeenCalled();
   });
+
+  // A `//` note left in JSX children position renders as a text node: visible to the admin and
+  // invisible to the input and button assertions above. The row is the input column and the
+  // remove button, and nothing is printed between them.
+  it("prints nothing of its own between the input column and the remove button", async () => {
+    const user = userEvent.setup();
+    mockReads([{ name: "Primary", baseUrl: "https://a.example.com" }]);
+
+    const { container } = await openInstances(user);
+
+    const row = rows(container)[0];
+    const stray = Array.from(row.childNodes).filter(
+      (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "",
+    );
+    expect(stray).toEqual([]);
+    expect(row.children).toHaveLength(2);
+    expect(rowButton(row, "Remove")).toBeTruthy();
+  });
 });

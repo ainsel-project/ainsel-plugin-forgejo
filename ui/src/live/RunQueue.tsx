@@ -130,7 +130,9 @@ export function RunQueue({
       title="Run queue"
       right={<span className="text-sm text-muted">{paused ? "Paused: not refreshing" : "Refreshes every 30 s"}</span>}
     >
-      <div style={{ marginBottom: 12 }}>
+      {/* Tabs above table: the two are one vertical run, so the gap between them is the stack's gap,
+          not a margin on the tab strip. */}
+      <div className="stack gap-sm">
         <Tabs
           aria-label="Run queue"
           value={tab}
@@ -165,16 +167,16 @@ export function RunQueue({
             },
           ]}
         />
+        <Scroll minWidth={880}>
+          <RegisterTable
+            rows={queueByTab[tab]}
+            columns={queueColumns(tab, nowMs, agentName)}
+            rowKey={(run: Run) => run.id}
+            withRowNumbers={false}
+            emptyLabel={QUEUE_EMPTY[tab]}
+          />
+        </Scroll>
       </div>
-      <Scroll minWidth={880}>
-        <RegisterTable
-          rows={queueByTab[tab]}
-          columns={queueColumns(tab, nowMs, agentName)}
-          rowKey={(run: Run) => run.id}
-          withRowNumbers={false}
-          emptyLabel={QUEUE_EMPTY[tab]}
-        />
-      </Scroll>
     </Panel>
   );
 }

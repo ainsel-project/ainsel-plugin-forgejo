@@ -177,11 +177,14 @@ export function WorkPage() {
               }))}
             />
 
+            {/* Bottom-aligned filter run: fields of different heights sit on one baseline.
+                `cluster` centres or top-aligns but has no bottom-aligned form, so this run
+                keeps its own flex — its gap follows the console scale (gap-sm). */}
             <div
               style={{
                 display: "flex",
                 flexWrap: "wrap",
-                gap: 10,
+                gap: 8,
                 alignItems: "flex-end",
                 padding: "12px 16px",
               }}
@@ -230,6 +233,8 @@ export function WorkPage() {
                 the numbers are decorative within a page, and the footer's "X–Y of Z" carries the
                 real position. Do not "fix" it by dropping `withRowNumbers` — that takes away a
                 working column to correct a cosmetic one. */}
+            {/* Table scroll wrapper: a horizontal scroll container with a min content width
+                is bespoke geometry — no console class scrolls its children. */}
             <div style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 880 }}>
                 <RegisterTable

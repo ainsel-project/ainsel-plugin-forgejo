@@ -10,17 +10,17 @@ export function Summary({ rows, summary }: { rows: Row[]; summary: { label: stri
     <>
       {rows.length > 0 && (
         <Panel className="forgejo-work-summary">
+          {/* Each cell keeps its own flex basis and rule; the label-over-value stack
+              inside it uses the console's tightest gap. */}
           <div className="cluster gap-xs stretch">
             {summary.map((stat) => (
               <div
                 key={stat.label}
+                className="stack gap-xs"
                 style={{
                   flex: "1 1 160px",
                   padding: "14px 20px",
                   borderRight: "1px solid var(--rule-soft)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 2,
                   minWidth: 0,
                 }}
               >

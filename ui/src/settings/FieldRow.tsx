@@ -86,21 +86,19 @@ export function FieldRow({
     <div
       key={s.field}
       data-field={s.field}
+      className="cluster gap-lg"
       style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "12px 24px",
         padding: "18px 20px",
         borderTop: "1px solid var(--rule-soft)",
       }}
     >
+      {/* Label column: the 280px cap keeps a short label from drifting away from its
+          control, so the basis and cap stay inline; the label/hint/tag run is the stack. */}
       <div
+        className="stack gap-xs"
         style={{
           flex: "1 1 220px",
           maxWidth: 280,
-          display: "flex",
-          flexDirection: "column",
-          gap: 6,
         }}
       >
         <label htmlFor={id} style={{ fontSize: 14, fontWeight: 500, color: "var(--ink)" }}>
@@ -113,13 +111,13 @@ export function FieldRow({
         </span>
       </div>
 
+      {/* Weighted pane: the control column takes nearly all the width so the label column
+          never pushes it off; `grow` has no weight, so the basis stays inline. */}
       <div
+        className="stack gap-sm"
         style={{
           flex: "999 1 320px",
           minWidth: 0,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
         }}
       >
         {control}
@@ -133,14 +131,12 @@ export function FieldRow({
           <div
             role="group"
             aria-label={`${spec.label}: update available`}
+            className="stack gap-sm"
             style={{
               border: "1px solid var(--warn)",
               background: "var(--warn-haze)",
               borderRadius: "var(--radius-sm)",
               padding: "12px 14px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 10,
             }}
           >
             <div className="cluster gap-sm between">

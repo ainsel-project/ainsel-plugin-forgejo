@@ -22,13 +22,8 @@ export function Pager(props: {
   const { first, last, total, page, totalPages, pageSize, onPrev, onNext, onPageSize } = props;
   return (
     <div
-      className="forgejo-pager"
+      className="forgejo-pager cluster between gap-sm"
       style={{
-        display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 10,
         padding: "12px 16px",
         borderTop: "1px solid var(--rule-soft)",
         fontSize: 13,

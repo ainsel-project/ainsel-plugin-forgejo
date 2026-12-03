@@ -15,6 +15,9 @@ export function Header({
   exportable: boolean;
   onExport: () => void;
 }) {
+  // Bottom-aligned runs: a labelled field sits over its input while the button beside it
+  // keeps to the inputs' baseline — `cluster` centres or top-aligns, and has no bottom
+  // form, so these two runs keep their own flex on the console gap scale (gap-sm).
   return (
     <div
       style={{
@@ -22,13 +25,13 @@ export function Header({
         flexWrap: "wrap",
         alignItems: "flex-end",
         justifyContent: "space-between",
-        gap: 12,
+        gap: 8,
       }}
     >
-      <p style={{ margin: 0, fontSize: 14, color: "var(--ink-2)" }}>
+      <p className="text-sm text-muted flush">
         Every thread the agents touched, its hand-off stage, and what it cost.
       </p>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 10 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 8 }}>
         <Field label="Period" htmlFor="forgejo-work-period">
           <Select id="forgejo-work-period" size="sm" value={period} onChange={onPeriod} options={PERIODS} />
         </Field>

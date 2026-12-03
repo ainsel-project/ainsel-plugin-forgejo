@@ -40,9 +40,9 @@ export function InstancesPanel({
   // settings batch follows — and its order is the order the wizard draws.
   return (
     <section style={{ ...cardStyle, overflow: "hidden" }}>
-      <div style={{ padding: "16px 20px" }}>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Forgejo instances</h2>
-        <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ink-2)", maxWidth: 640 }}>
+      <div className="stack gap-xs" style={{ padding: "16px 20px" }}>
+        <h2 className="flush" style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Forgejo instances</h2>
+        <p className="text-muted flush" style={{ fontSize: 13, maxWidth: 640 }}>
           The Forgejo addresses an install may be created against. The setup wizard picks from this list, and a plan
           that names an address outside it is refused. An address is stored without its trailing slash; the same address
           twice is one instance, not two.
@@ -60,16 +60,13 @@ export function InstancesPanel({
         <div
           key={i}
           data-instance-row={i}
+          className="cluster top"
           style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "12px 16px",
-            alignItems: "flex-start",
             padding: "16px 20px",
             borderTop: "1px solid var(--rule-soft)",
           }}
         >
-          <div style={{ flex: "1 1 160px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+          <div className="stack gap-xs" style={{ flex: "1 1 160px", minWidth: 0 }}>
             <Input
               aria-label={`Instance ${i + 1} name`}
               value={inst.name}
@@ -89,6 +86,7 @@ export function InstancesPanel({
               </span>
             )}
           </div>
+          // Guard: the remove button keeps its own width beside the growing input column.
           <div style={{ flex: "0 0 auto" }}>
             <Button onClick={() => removeInstance(i)} disabled={instanceSaving} className="forgejo-instance-remove-btn">
               Remove
@@ -98,10 +96,8 @@ export function InstancesPanel({
       ))}
 
       <div
+        className="cluster gap-sm"
         style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 8,
           padding: "16px 20px",
           borderTop: "1px solid var(--rule-soft)",
         }}

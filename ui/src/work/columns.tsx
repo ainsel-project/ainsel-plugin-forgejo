@@ -32,11 +32,8 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
         const selected = itemKey(item) === highlightKey;
         return (
           <span
-            className="forgejo-item"
+            className="forgejo-item cluster top gap-sm"
             style={{
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 10,
               minWidth: 0,
               margin: "-6px -8px",
               padding: "6px 8px",
@@ -62,6 +59,7 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
                   rel="noreferrer"
                   className="forgejo-item-link text-link"
                   aria-label={`Open #${number} on Forgejo`}
+                  // Guard: the ↗ keeps its own width next to the truncating title.
                   style={{ flex: "0 0 auto" }}
                 >
                   ↗

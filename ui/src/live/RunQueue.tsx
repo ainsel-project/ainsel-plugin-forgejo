@@ -130,7 +130,8 @@ export function RunQueue({
       title="Run queue"
       right={<span className="text-sm text-muted">{paused ? "Paused: not refreshing" : "Refreshes every 30 s"}</span>}
     >
-      <div style={{ marginBottom: 12 }}>
+      {/* The tabs sit above the table as one step of a vertical run. */}
+      <div className="stack gap-sm">
         <Tabs
           aria-label="Run queue"
           value={tab}

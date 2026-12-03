@@ -269,20 +269,15 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
     return (
       <div
         key={role}
-        className="forgejo-role-card"
+        className="forgejo-role-card stack"
         style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "1rem",
           padding: "1rem",
           border: "1px solid var(--rule-soft)",
           borderRadius: "var(--radius, 8px)",
           background: "var(--paper)",
         }}
       >
-        <span
-          style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", fontWeight: 600, fontSize: "0.875rem" }}
-        >
+        <span className="cluster gap-sm" style={{ fontWeight: 600, fontSize: "0.875rem" }}>
           <span
             style={{
               width: "0.625rem",
@@ -484,10 +479,10 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
         {/* A tool list is a group of toggles, so it is marked up as the group it is: the label
             names the set, not a member of it. */}
         <div className="stack gap-sm" role="group" aria-label={`${roleLabel(role)} tools`}>
-          <div className="cluster gap-sm">
+          <div className="cluster between gap-sm">
             <span className="text-sm text-soft text-strong">Tools</span>
             {choices.length > 0 && (
-              <span style={{ marginLeft: "auto", display: "inline-flex", flexWrap: "wrap", gap: "0.5rem" }}>
+              <span className="cluster gap-sm">
                 <Button onClick={() => handleToolSelectAll(role, choices)} disabled={allAddableChecked}>
                   Check all
                 </Button>
@@ -499,10 +494,9 @@ export function Roles({ input, setInput, tools, editing, onNext, onBack }: Roles
           </div>
           {/* A role's tool list can run long; the chips wrap and the list scrolls rather than
               pushing the rest of the step off the screen. */}
-          <div
-            className="forgejo-tools-scroll"
-            style={{ display: "flex", flexWrap: "wrap", gap: "0.375rem", maxHeight: "16rem", overflowY: "auto" }}
-          >
+          {/* Chip scroller: the cluster wraps; the fixed height and scroll are bespoke — the
+              list must stay inside the card instead of pushing the step off screen. */}
+          <div className="forgejo-tools-scroll cluster gap-xs" style={{ maxHeight: "16rem", overflowY: "auto" }}>
             {choices.map(({ tool, addable }) => {
               const checked = roleData.tools.includes(tool);
               // A tool the rails forbid stays out of reach while the role does not have it. If

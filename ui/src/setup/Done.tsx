@@ -62,6 +62,7 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
 
         <div className="forgejo-done-created stack gap-sm">
           <h5 style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 600, color: "var(--ink-2)" }}>Created</h5>
+          {/* Table scroll wrapper: a horizontal scroll container is bespoke geometry. */}
           <div style={{ overflowX: "auto" }}>
             <RegisterTable
               rows={created}
@@ -84,17 +85,7 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
 
         <div className="forgejo-next-steps stack gap-sm">
           <h5 style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 600, color: "var(--ink-2)" }}>Next steps</h5>
-          <ol
-            style={{
-              margin: 0,
-              paddingLeft: "1.25rem",
-              fontSize: "0.875rem",
-              color: "var(--ink-2)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.375rem",
-            }}
-          >
+          <ol className="stack gap-xs" style={{ margin: 0, paddingLeft: "1.25rem", fontSize: "0.875rem", color: "var(--ink-2)" }}>
             <li>
               <a className="text-link" href={orgUrl} target="_blank" rel="noopener noreferrer">
                 Open {install.org} in Forgejo

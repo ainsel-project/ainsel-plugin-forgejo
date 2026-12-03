@@ -41,7 +41,9 @@ export function InstancesPanel({
   return (
     <section style={{ ...cardStyle, overflow: "hidden" }}>
       <div className="stack gap-xs" style={{ padding: "16px 20px" }}>
-        <h2 className="flush" style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Forgejo instances</h2>
+        <h2 className="flush" style={{ fontSize: 18, fontWeight: 600 }}>
+          Forgejo instances
+        </h2>
         <p className="text-muted flush" style={{ fontSize: 13, maxWidth: 640 }}>
           The Forgejo addresses an install may be created against. The setup wizard picks from this list, and a plan
           that names an address outside it is refused. An address is stored without its trailing slash; the same address
@@ -86,7 +88,7 @@ export function InstancesPanel({
               </span>
             )}
           </div>
-          // Guard: the remove button keeps its own width beside the growing input column.
+          {/* Guard: the remove button keeps its own width beside the growing input column. */}
           <div style={{ flex: "0 0 auto" }}>
             <Button onClick={() => removeInstance(i)} disabled={instanceSaving} className="forgejo-instance-remove-btn">
               Remove

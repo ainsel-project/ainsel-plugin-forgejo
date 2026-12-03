@@ -171,7 +171,8 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
         </ol>
 
         {/* Weighted pane: the step content takes nearly all the width beside the stepper,
-            so the basis stays inline; the vertical run is the console's stack. */}
+            so the basis stays inline; the vertical run is the console's stack. Bare stack is the
+            console's default 16px gap, which is 4px tighter than the 1.25rem this run carried. */}
         <div className="stack" style={{ flex: "999 1 480px", minWidth: 0 }}>
           <div className="stack gap-xs">
             <h4 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 600 }}>{info.title}</h4>

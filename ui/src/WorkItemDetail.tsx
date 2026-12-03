@@ -133,8 +133,10 @@ export function WorkItemDetail({ item, repoUrl, onClose, onOpenItem }: Props) {
       {item.prs.length > 0 && (
         // The cards add the thread up, so this line keeps the split readable: the issue's own
         // figures, then each nested pull request's, in the order the list below shows them.
+        // The run wrapped with a 12px between-figures gap, so it takes gap-sm rather than the
+        // tighter gap-xs, which read as one mashed line.
         <div
-          className="forgejo-detail-split cluster gap-xs"
+          className="forgejo-detail-split cluster gap-sm"
           style={{
             padding: "0 20px 12px",
             fontSize: 12,

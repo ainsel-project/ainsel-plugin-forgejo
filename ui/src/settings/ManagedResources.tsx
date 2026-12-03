@@ -10,7 +10,9 @@ export function ManagedResources({ version }: { version: string }) {
   return (
     <section style={{ ...cardStyle, overflow: "hidden" }}>
       <div className="stack gap-xs" style={{ padding: "16px 20px" }}>
-        <h2 className="flush" style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Managed resources</h2>
+        <h2 className="flush" style={{ fontSize: 18, fontWeight: 600 }}>
+          Managed resources
+        </h2>
         <p className="text-muted flush" style={{ fontSize: 13, maxWidth: 640 }}>
           Every install receives these. They come from the plugin manifest and change only when the plugin is upgraded,
           so they cannot be edited here.

@@ -53,13 +53,13 @@ export function columns({ onOpen, highlightKey }: { onOpen: (row: Row) => void; 
                 >
                   {item.subject.title || `#${number}`}
                 </button>
+                {/* Guard: the ↗ keeps its own width next to the truncating title. */}
                 <a
                   href={item.url}
                   target="_blank"
                   rel="noreferrer"
                   className="forgejo-item-link text-link"
                   aria-label={`Open #${number} on Forgejo`}
-                  // Guard: the ↗ keeps its own width next to the truncating title.
                   style={{ flex: "0 0 auto" }}
                 >
                   ↗

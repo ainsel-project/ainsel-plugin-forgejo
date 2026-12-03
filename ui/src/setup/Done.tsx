@@ -85,7 +85,10 @@ export function Done({ install, report, verified, onClose }: DoneProps) {
 
         <div className="forgejo-next-steps stack gap-sm">
           <h5 style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 600, color: "var(--ink-2)" }}>Next steps</h5>
-          <ol className="stack gap-xs" style={{ margin: 0, paddingLeft: "1.25rem", fontSize: "0.875rem", color: "var(--ink-2)" }}>
+          <ol
+            className="stack gap-xs"
+            style={{ margin: 0, paddingLeft: "1.25rem", fontSize: "0.875rem", color: "var(--ink-2)" }}
+          >
             <li>
               <a className="text-link" href={orgUrl} target="_blank" rel="noopener noreferrer">
                 Open {install.org} in Forgejo

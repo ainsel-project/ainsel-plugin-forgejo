@@ -28,9 +28,7 @@ export function Header({
         gap: 8,
       }}
     >
-      <p className="text-sm text-muted flush">
-        Every thread the agents touched, its hand-off stage, and what it cost.
-      </p>
+      <p className="text-sm text-muted flush">Every thread the agents touched, its hand-off stage, and what it cost.</p>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 8 }}>
         <Field label="Period" htmlFor="forgejo-work-period">
           <Select id="forgejo-work-period" size="sm" value={period} onChange={onPeriod} options={PERIODS} />

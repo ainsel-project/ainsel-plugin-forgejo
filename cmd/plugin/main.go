@@ -205,7 +205,9 @@ func run() error {
 	setupAPI := setupService.Handler()
 	// The role settings API: the admin's values for every install, read and
 	// edited here; a saved PUT reconciles the resources the saved fields touch.
-	settingsAPI := api.NewSettings(hubClient, settingsStore, reconciler, installStore)
+	// One settings service behind both transports, like the setup service.
+	settingsService := api.NewSettingsService(settingsStore, reconciler, installStore)
+	settingsAPI := settingsService.Handler(hubClient)
 	combinedAPI := api.NewAPI(workAPI, setupAPI, settingsAPI)
 
 	srv := &http.Server{
@@ -226,7 +228,7 @@ func run() error {
 			SkillText: func(ctx context.Context, path string) (string, error) {
 				return skill.Text(ctx, settingsStore, path)
 			},
-			MCP:     mcp.NewHandler(m.Version, workService, setupService),
+			MCP:     mcp.NewHandler(m.Version, workService, setupService, settingsService),
 			Version: m.Version,
 			API:     combinedAPI,
 		}),

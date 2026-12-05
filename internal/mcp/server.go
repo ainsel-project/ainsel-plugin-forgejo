@@ -29,7 +29,8 @@ import (
 const pluginName = "forgejo"
 
 // NewHandler builds the plugin's MCP endpoint: its read-only work tools, the three
-// operator-facing setup tools and the two operator-facing orphan-cleanup tools,
+// operator-facing setup tools, the two operator-facing orphan-cleanup tools and the
+// five operator-facing settings tools (settings_tools.go),
 // over the streamable-HTTP transport, mounted
 // as a plain http.Handler. StateLess mode keeps no session between requests,
 // which is what the hub needs — it registers this server itself and re-syncs it
@@ -49,7 +50,7 @@ const pluginName = "forgejo"
 // with what the caller on the context may see. setup is the same setup service the
 // wizard's routes serve from: the tools plan and apply an install through it, so
 // both transports run one code path and refuse the same way.
-func NewHandler(version string, w *api.WorkService, setupSvc *api.SetupService) http.Handler {
+func NewHandler(version string, w *api.WorkService, setupSvc *api.SetupService, settingsSvc *api.SettingsService) http.Handler {
 	s := mcpserver.NewMCPServer(pluginName, version, mcpserver.WithToolCapabilities(false))
 
 	s.AddTool(listWorkTool(), listWorkHandler(w))
@@ -59,6 +60,11 @@ func NewHandler(version string, w *api.WorkService, setupSvc *api.SetupService) 
 	s.AddTool(setupApplyTool(), setupApplyHandler(setupSvc))
 	s.AddTool(setupOrphansPlanTool(), setupOrphansPlanHandler(setupSvc))
 	s.AddTool(setupOrphansRemoveTool(), setupOrphansRemoveHandler(setupSvc))
+	s.AddTool(settingsGetTool(), settingsGetHandler(settingsSvc))
+	s.AddTool(settingsUpdateTool(), settingsUpdateHandler(settingsSvc))
+	s.AddTool(settingsReconcileTool(), settingsReconcileHandler(settingsSvc))
+	s.AddTool(instancesGetTool(), instancesGetHandler(settingsSvc))
+	s.AddTool(instancesUpdateTool(), instancesUpdateHandler(settingsSvc))
 
 	return mcpserver.NewStreamableHTTPServer(s,
 		mcpserver.WithStateLess(true),

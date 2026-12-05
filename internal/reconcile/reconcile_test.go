@@ -780,6 +780,71 @@ func TestOnceAgentDriftLLMReset(t *testing.T) {
 	}
 }
 
+// TestPassFromAUserRequestWritesAsThePlugin is the settings-save trigger: the pass runs
+// on the context of the admin's PUT, which carries the admin's credential. The hub
+// refuses every write to an agent stamped managedBy plugin-forgejo unless the plugin
+// itself makes it, so a pass that inherits the admin's credential gets a 409 on exactly
+// the agents it owns and leaves their model where it was.
+func TestPassFromAUserRequestWritesAsThePlugin(t *testing.T) {
+	ctx := hub.WithCredential(context.Background(), "ainsel_admin-session")
+	st, cleanup := tmpStore(t)
+	defer cleanup()
+
+	install := setup.Install{
+		Slug:          "app",
+		LayoutVersion: setup.LayoutManagedAgents,
+		GroupID:       "g-1",
+		Roles: map[setup.Role]setup.RoleState{
+			setup.RoleRefiner: {
+				AgentID:     "a-refiner",
+				ImageID:     "img-refiner",
+				PersonaID:   "p-refiner",
+				BotLogin:    "refiner-app",
+				LLMProvider: "ollama-cloud",
+				LLMModel:    "llama3.3",
+			},
+		},
+		ConnectorID: "c-app",
+	}
+	if err := st.Save(ctx, install); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	f := &hub.Fake{
+		EnforceManaged:   true,
+		ManagedBy:        map[string]string{"agent:a-refiner": "plugin-forgejo"},
+		PluginGroupsSeed: []string{"g-1"},
+		SeedImages: map[string]hub.Image{
+			"img-refiner": {ID: "img-refiner", ImageURL: "image:1.0"},
+		},
+		Triggers: map[string][]setup.Trigger{},
+		SeedAgents: map[string]hub.Agent{
+			"a-refiner": {
+				ID:        "a-refiner",
+				ImageRef:  "img-refiner",
+				PersonaID: "p-refiner",
+				// Drifted from the settings' model, which the pass sets back.
+				LLM: &hub.LLMSpec{Provider: "custom", Model: "qwen3.8-flash-next"},
+			},
+		},
+	}
+
+	engine := Engine{Hub: f, Store: st, Log: func(slug, msg string) {}}
+	sum, err := engine.Pass(ctx, ScopeAll)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if len(sum.Refused) != 0 {
+		t.Fatalf("Refused: got %+v, want none — the pass must write as the plugin, not as the admin", sum.Refused)
+	}
+	if len(f.UpdatedAgents) != 1 {
+		t.Fatalf("UpdatedAgents: got %d, want 1", len(f.UpdatedAgents))
+	}
+	if got := f.UpdatedAgents[0].Update.LLM; got == nil || got.Provider != "ollama-cloud" || got.Model != "llama3.3" {
+		t.Fatalf("UpdateAgent llm: got %+v, want the settings' ollama-cloud/llama3.3", got)
+	}
+}
+
 func TestOnceSettingsWithoutALLMLeavesTheAgentAlone(t *testing.T) {
 	// The settings are the source of the model now — but a settings reading that
 	// names nothing for the role says nothing, and saying nothing must not read

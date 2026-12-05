@@ -55,7 +55,12 @@
       "setup_plan": "operator",
       "setup_apply": "operator",
       "setup_orphans_plan": "operator",
-      "setup_orphans_remove": "operator"
+      "setup_orphans_remove": "operator",
+      "settings_get": "operator",
+      "settings_update": "operator",
+      "settings_reconcile": "operator",
+      "instances_get": "operator",
+      "instances_update": "operator"
     }
   },
   "skills": [

@@ -13,6 +13,11 @@ tools, two audiences, one rule: nothing here writes to Forgejo.
 | `setup_apply` | operator | Create the install for real. |
 | `setup_orphans_plan` | operator | What a lost install row left behind. |
 | `setup_orphans_remove` | operator | Delete exactly that. |
+| `settings_get` | operator | Every role setting, its value, whether it was edited, and its default. |
+| `settings_update` | operator | Save a batch of setting edits and reconcile what they touch. |
+| `settings_reconcile` | operator | "Check now": one drift pass plus the LLM check. |
+| `instances_get` | operator | The configured Forgejo instances. |
+| `instances_update` | operator | Replace the instance list. |
 
 An agent reaches the first two through the hub as plain `list_work` and `get_work_item`;
 an operator's agent reaches the same tools prefixed — `forgejo_list_work`,
@@ -104,6 +109,42 @@ install's row still references — so the list is exactly what `setup_orphans_re
 delete. The remove tool re-derives the same set and deletes only that, reading the install
 store again so a live install's accounts, teams and webhook are never touched. Run the plan
 and read it first: **a convention name can also be one a human chose by hand.**
+
+## The settings tools
+
+The Settings page over MCP, so an operator can run the plugin end to end without the
+console. They call the same settings service the page's routes do — a save through a tool
+validates, writes and reconciles exactly like a save on the page — and carry the same gate
+as the setup tools: an AInsel admin, or `admin only`.
+
+### `settings_get`
+
+Every `(role, field)` with its effective `value`, `dirty` (an admin edited it) and the
+shipped `default`. Provider keys always read empty: the plugin keeps no copy.
+
+### `settings_update`
+
+| Argument | |
+|---|---|
+| `settings` | **Required.** An array of `{role, field, value}` edits, or `{role, field, reset: true}` to re-adopt the shipped default. Field names are the ones `settings_get` lists. |
+
+The batch is validated whole: a refused batch writes nothing, and the tool error carries the
+same `{"error", "fields"}` body the HTTP route answers its 400 with. A saved batch is
+reconciled straight onto the agents, personas, MCP rows or triggers its fields touch. A
+provider key is written onto the role's agents and never stored; a key that did not land is
+named in `fields` of an otherwise successful answer.
+
+### `settings_reconcile`
+
+"Check now": a drift pass over every install, plus the hub's reachability check for each
+role's `(provider, model)` pair. Answers what was corrected, what the hub refused, and each
+LLM check.
+
+### `instances_get` and `instances_update`
+
+The Forgejo instances setup accepts. `instances_update` takes `instances`, an array of
+`{name, baseUrl}`, and replaces the whole list (an empty array clears it); a refused list
+names each bad row and changes nothing.
 
 ## What is not here
 

@@ -291,7 +291,7 @@ func planArgs() map[string]any {
 // question from the same service, so they answer it with the same bytes.
 func TestMCPSetupOptionsMatchesHTTPRoute(t *testing.T) {
 	f := newSetupFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	code, httpBody := httpSetupCall(t, f.handler(t), http.MethodGet, "/api/setup/options", nil, adminCaller(t))
@@ -324,7 +324,7 @@ func TestMCPSetupOptionsMatchesHTTPRoute(t *testing.T) {
 // error.
 func TestMCPSetupPlanMatchesHTTPRoute(t *testing.T) {
 	f := newSetupFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	code, httpBody := httpSetupCall(t, f.handler(t), http.MethodPost, "/api/setup/plan", planArgs(), adminCaller(t))
@@ -355,7 +355,7 @@ func TestMCPSetupApplyBlockedRefusesWithThePlan(t *testing.T) {
 	f := newSetupFixture()
 	// g-1 is not a plugin group as far as this hub says: the plan blocks.
 	f.hub = &hub.Fake{PluginGroupsSeed: []string{"g-2"}}
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	code, httpBody := httpSetupCall(t, f.handler(t), http.MethodPost, "/api/setup/apply", planArgs(), adminCaller(t))
@@ -387,7 +387,7 @@ func TestMCPSetupApplyBlockedRefusesWithThePlan(t *testing.T) {
 func TestMCPSetupApplyFailureMatchesHTTPRoute(t *testing.T) {
 	f := newSetupFixture()
 	f.forgejo.failCreateUser = true
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	code, httpBody := httpSetupCall(t, f.handler(t), http.MethodPost, "/api/setup/apply", planArgs(), adminCaller(t))
@@ -420,7 +420,7 @@ func TestMCPSetupApplyFailureMatchesHTTPRoute(t *testing.T) {
 // refused by the tool with the very name the route answers with.
 func TestMCPSetupToolsRefuseWhatTheGateRefuses(t *testing.T) {
 	f := newSetupFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	route := f.handler(t)
 
@@ -484,7 +484,7 @@ func TestMCPSetupToolsRefuseWhatTheGateRefuses(t *testing.T) {
 // which is what "the same refusal" means.
 func TestMCPSetupPlanAndApplyRefuseAGroupTheCallerCannotWrite(t *testing.T) {
 	f := newSetupFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	route := f.handler(t)
 
@@ -513,7 +513,7 @@ func TestMCPSetupPlanAndApplyRefuseAGroupTheCallerCannotWrite(t *testing.T) {
 // plugin's own identity.
 func TestMCPSetupToolsWithoutACredential(t *testing.T) {
 	f := newSetupFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	for _, tool := range []string{"setup_options", "setup_plan", "setup_apply"} {
@@ -530,7 +530,7 @@ func TestMCPSetupToolsWithoutACredential(t *testing.T) {
 // route's request fields, required ones named, roles an object; and the
 // annotations say what each tool does before anyone calls it.
 func TestMCPSetupToolSchemas(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	var listed struct {
@@ -588,7 +588,7 @@ func TestMCPSetupToolSchemas(t *testing.T) {
 
 // TestMCPSetupToolAnnotations pins the hints: the reads read, the write warns.
 func TestMCPSetupToolAnnotations(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	var listed struct {
@@ -626,7 +626,7 @@ func TestMCPSetupToolAnnotations(t *testing.T) {
 // configured the developer, and silently shipping the defaults would say
 // otherwise.
 func TestMCPSetupPlanRefusesAnUnknownRole(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	args := planArgs()
@@ -640,7 +640,7 @@ func TestMCPSetupPlanRefusesAnUnknownRole(t *testing.T) {
 // TestMCPSetupPlanRefusesAMissingRequiredArgument: the refusal names the argument
 // that is missing, so a caller that gave four of five learns what to add.
 func TestMCPSetupPlanRefusesAMissingRequiredArgument(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	args := planArgs()
@@ -655,7 +655,7 @@ func TestMCPSetupPlanRefusesAMissingRequiredArgument(t *testing.T) {
 // wizard's default form — every role on its defaults, which for a new install
 // means no runtime, which blocks. The plan still answers, verdict and all.
 func TestMCPSetupPlanOmittedRolesReadsAsTheConsoleDefault(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	args := planArgs()
@@ -681,7 +681,7 @@ func TestMCPSetupManifestCoversRegisteredTools(t *testing.T) {
 		t.Fatalf("parse shipped manifest: %v", err)
 	}
 
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	var listed struct {
@@ -778,7 +778,7 @@ func TestMCPSetupToolsCarryNoSecrets(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			f := tt.fixture()
-			srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+			srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 			t.Cleanup(srv.Close)
 
 			args := planArgs()
@@ -814,7 +814,7 @@ func TestMCPSetupToolsCarryNoSecrets(t *testing.T) {
 // route answers for the same body, because both read one Input and one Plan.
 func TestMCPSetupPlanCarriesTheWindowTheCallerNamed(t *testing.T) {
 	f := newSetupFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	args := planArgs()
@@ -900,7 +900,7 @@ func TestMCPSetupPlanOmittedWindowClearsTheRow(t *testing.T) {
 		}
 	}
 
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	// The same request that wrote the window, minus the window: every role names a runtime and
@@ -944,7 +944,7 @@ func TestMCPSetupPlanOmittedWindowClearsTheRow(t *testing.T) {
 // that does not exist, a bound that is not HH:MM — is not the argument's problem: the plan blocks
 // on it, the way it blocks on the console's form.
 func TestMCPSetupPlanRefusesAWindowThatIsNotAnObject(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	for _, tc := range []struct {
@@ -977,7 +977,7 @@ func TestMCPSetupPlanRefusesAWindowThatIsNotAnObject(t *testing.T) {
 // sentence the console's form gets, rather than letting an apply half-build an install and fail on
 // a 400.
 func TestMCPSetupPlanBlocksAWindowTheHubWouldRefuse(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	args := planArgs()
@@ -1007,7 +1007,7 @@ func TestMCPSetupPlanBlocksAWindowTheHubWouldRefuse(t *testing.T) {
 // cannot see it cannot set it — and the description is where the difference between omitting it and
 // sending an empty object is stated.
 func TestMCPSetupRoleSchemaOffersTheWindow(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	var listed struct {
@@ -1051,7 +1051,7 @@ func TestMCPSetupRoleSchemaOffersTheWindow(t *testing.T) {
 // schema offers no per-install patrol — a caller that could set one here would be setting a value
 // nothing reads.
 func TestMCPSetupRoleSchemaHasNoPatrol(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	var listed struct {
@@ -1119,7 +1119,7 @@ func orphanArgs() map[string]any {
 // tool exactly as on the route.
 func TestMCPOrphanToolsRefuseWhatTheGateRefuses(t *testing.T) {
 	f := orphanFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	for _, tt := range []struct {
@@ -1143,7 +1143,7 @@ func TestMCPOrphanToolsRefuseWhatTheGateRefuses(t *testing.T) {
 // left out of both.
 func TestMCPOrphanPlanMatchesHTTPRoute(t *testing.T) {
 	f := orphanFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	route := f.handler(t)
 
@@ -1185,7 +1185,7 @@ func stringsIn(v any) []string {
 // plan showed and reports it by kind and name.
 func TestMCPOrphanRemoveDeletesThePlannedSet(t *testing.T) {
 	f := orphanFixture()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), f.service(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	text := callSetupOK(t, srv.URL, "setup_orphans_remove", orphanArgs())
@@ -1204,7 +1204,7 @@ func TestMCPOrphanRemoveDeletesThePlannedSet(t *testing.T) {
 // TestMCPOrphanRemoveRefusesAMissingRequiredArgument: the refusal names the
 // argument, the way the wizard tools do.
 func TestMCPOrphanRemoveRefusesAMissingRequiredArgument(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	args := orphanArgs()

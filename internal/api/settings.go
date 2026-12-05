@@ -88,146 +88,233 @@ type instancesResponse struct {
 // of the batch saves (the whole-batch refusal is what made a Settings page
 // unusable before the first install).
 func NewSettings(h hub.Client, s settingsOps, rec passRunner, installs installsReader) http.Handler {
+	return NewSettingsService(s, rec, installs).Handler(h)
+}
+
+// SettingsService is the plugin's settings path: read every (role, field), save a
+// batch of edits and reconcile what they touch, replace the instance registry, and
+// run "Check now". It is shared by design, like WorkService and SetupService: the
+// Settings page's routes and the MCP operator tools both call it, so the two
+// transports run one code path and refuse the same way. Its callers gate it — an
+// admin user with a credential staged on the context — before any method runs.
+type SettingsService struct {
+	store    settingsOps
+	rec      passRunner
+	installs installsReader
+}
+
+// NewSettingsService builds the settings path over the store, the reconciler a save
+// triggers (nil leaves saves unreconciled and refuses "Check now"), and the install
+// store the provider-key rule reads.
+func NewSettingsService(s settingsOps, rec passRunner, installs installsReader) *SettingsService {
+	return &SettingsService{store: s, rec: rec, installs: installs}
+}
+
+// InvalidSettingsError is a refused save: the batch wrote nothing, and each bad
+// field (or instance row) is named. The route answers it with a 400 and the
+// fields; a tool answers it with the same JSON as its error text.
+type InvalidSettingsError struct {
+	Message string                `json:"error"`
+	Fields  []settings.FieldError `json:"fields"`
+}
+
+func (e *InvalidSettingsError) Error() string { return e.Message }
+
+// errNoReconciler is "Check now" on a plugin built without a hub to reconcile
+// against: a 503, not a failure of the pass.
+var errNoReconciler = errors.New("this plugin has no hub to reconcile against")
+
+// All is every (role, field) with its effective value, its dirty flag, and the
+// shipped default with the version that produced it. A served answer never
+// carries a stored secret back: a provider key row reads empty, and the plugin
+// holds no key to answer with — the key's home is the hub, on the role's agents.
+func (svc *SettingsService) All(ctx context.Context) ([]settings.Setting, error) {
+	out, err := svc.store.All(ctx)
+	if err != nil {
+		log.Printf("api: settings: store.All: %v", err)
+		return nil, errSettings
+	}
+	settings.MaskSecrets(out)
+	return out, nil
+}
+
+// Update saves a batch of edits — each either an edit (marks the field dirty) or a
+// reset (clears it and re-adopts the default) — then reconciles exactly the
+// resources the saved fields touch and pushes any provider key onto the role's
+// agents. A refused batch answers *InvalidSettingsError and writes nothing; a saved
+// one answers the full set, plus a field for each key that saved but did not land.
+func (svc *SettingsService) Update(ctx context.Context, edits []settings.Edit) (settingsResponse, error) {
+	if len(edits) == 0 {
+		return settingsResponse{}, badRequest("no settings to update")
+	}
+
+	// The provider keys are the saved fields with no row behind them: they are
+	// written onto the role's agents, so a key for a role with no agent is refused
+	// here rather than accepted and dropped. The refusal is per field — the batch's
+	// other edits save exactly as they always did, and the answer names the key that
+	// did not go — because refusing the whole batch is what made a Settings page
+	// unusable before the first install.
+	accepted, keyErrs := acceptedEdits(ctx, edits, svc.rec, svc.installs)
+
+	if err := svc.store.Save(ctx, accepted); err != nil {
+		var invalid *settings.ValidationError
+		if errors.As(err, &invalid) {
+			return settingsResponse{}, &InvalidSettingsError{
+				Message: "invalid settings",
+				Fields:  append(invalid.Fields, keyErrs...),
+			}
+		}
+		log.Printf("api: settings: store.Save: %v", err)
+		return settingsResponse{}, errSettings
+	}
+
+	// Saved. Now the pass over exactly the resources those fields touch (design
+	// decision 8's targeted trigger). A failing pass is logged, not answered: the
+	// settings are saved — that is the save's promise — and "Check now" or the next
+	// save tries the resources again.
+	scope := reconcile.ScopeNone
+	for _, e := range accepted {
+		scope |= reconcileScopeFor(e.Field)
+	}
+	if scope != reconcile.ScopeNone && svc.rec != nil {
+		if sum, err := svc.rec.Pass(ctx, scope); err != nil {
+			log.Printf("api: settings: reconcile after save: %v", err)
+		} else {
+			logPass("settings save", sum)
+		}
+	}
+
+	out, err := svc.All(ctx)
+	if err != nil {
+		return settingsResponse{}, err
+	}
+
+	// The keys go out last, after the pass above: a role that just moved onto a
+	// key-based provider has its other agent fields written by that pass, and the
+	// key lands on an agent that exists and is wired as the settings now say. A key
+	// that did not land is answered: there is no later pass that will retry it,
+	// because the plugin kept no copy to retry from.
+	return settingsResponse{Settings: out, Fields: append(pushLLMKeys(ctx, svc.rec, accepted, out), keyErrs...)}, nil
+}
+
+// Instances is the configured Forgejo instances, in the order the Settings page
+// lists them.
+func (svc *SettingsService) Instances(ctx context.Context) ([]settings.Instance, error) {
+	out, err := svc.store.ListInstances(ctx)
+	if err != nil {
+		log.Printf("api: settings: store.ListInstances: %v", err)
+		return nil, errSettings
+	}
+	return out, nil
+}
+
+// SaveInstances replaces the whole instance list and answers the stored list, so
+// the caller sees the normalized addresses. A refused list answers
+// *InvalidSettingsError naming each bad row and changes nothing.
+func (svc *SettingsService) SaveInstances(ctx context.Context, list []settings.Instance) ([]settings.Instance, error) {
+	if err := svc.store.SaveInstances(ctx, list); err != nil {
+		var invalid *settings.ValidationError
+		if errors.As(err, &invalid) {
+			return nil, &InvalidSettingsError{Message: "invalid instances", Fields: invalid.Fields}
+		}
+		log.Printf("api: settings: store.SaveInstances: %v", err)
+		return nil, errSettings
+	}
+	return svc.Instances(ctx)
+}
+
+// Reconcile is "Check now": one drift pass over everything, plus the LLM
+// reachability check over the pairs the settings name. This is where drift shows
+// itself — and where a provider that cannot serve shows itself too. The periodic
+// loop stays drift-only: pinging a third-party provider on a timer is cost and
+// flake the plugin cannot repair away.
+func (svc *SettingsService) Reconcile(ctx context.Context) (reconcile.Summary, error) {
+	if svc.rec == nil {
+		return reconcile.Summary{}, errNoReconciler
+	}
+	sum, err := svc.rec.Pass(ctx, reconcile.ScopeAll)
+	if err != nil {
+		log.Printf("api: settings: reconcile: %v", err)
+		return reconcile.Summary{}, err
+	}
+	checks, err := svc.rec.CheckLLMs(ctx)
+	if err != nil {
+		// The reachability half not running fails the whole answer: a summary that
+		// silently omits it would let "nothing to fix" stand for a check that was
+		// never made. The drift pass already wrote what it found, so a retry loses
+		// nothing.
+		log.Printf("api: settings: reconcile llm check: %v", err)
+		return reconcile.Summary{}, fmt.Errorf("llm check: %w", err)
+	}
+	sum.LLMChecks = checks
+	if sum.LLMChecks == nil {
+		// One shape for every caller: the list is empty when nothing was flagged,
+		// never null.
+		sum.LLMChecks = []reconcile.LLMCheck{}
+	}
+	logPass("check now", sum)
+	return sum, nil
+}
+
+// Handler serves the settings routes over the service, behind the admin gate.
+func (svc *SettingsService) Handler(h hub.Client) http.Handler {
 	mux := http.NewServeMux()
 
-	// GET /api/settings — every (role, field) with its effective value, its
-	// dirty flag, and the shipped default with the version that produced it.
+	// writeInvalid answers a refused save with the 400 and its named fields, and
+	// reports whether err was one.
+	writeInvalid := func(w http.ResponseWriter, err error) bool {
+		var invalid *InvalidSettingsError
+		if !errors.As(err, &invalid) {
+			return false
+		}
+		writeJSON(w, http.StatusBadRequest, invalid)
+		return true
+	}
+
 	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		gate(w, r, h, func(ctx context.Context, caller *hub.Caller) error {
-			out, err := s.All(ctx)
+			out, err := svc.All(ctx)
 			if err != nil {
-				log.Printf("api: settings: store.All: %v", err)
-				return errSettings
+				return err
 			}
-			// A served answer never carries a stored secret back: a provider key
-			// row reads empty, and the plugin holds no key to answer with — the
-			// key's home is the hub, on the role's agents.
-			settings.MaskSecrets(out)
 			writeJSON(w, http.StatusOK, settingsResponse{Settings: out})
 			return nil
 		})
 	})
 
-	// PUT /api/settings — update one or more fields, each either an edit
-	// (marks the field dirty) or a reset (clears it and re-adopts the
-	// default). Refused edits answer with a field-level error for each bad
-	// one and write nothing; on success the answer is the full set, so the
-	// console sees the new dirty flags without a second read — and the
-	// resources those fields own have already been reconciled to them.
 	mux.HandleFunc("PUT /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		gate(w, r, h, func(ctx context.Context, caller *hub.Caller) error {
 			var req struct {
-				Settings []struct {
-					Role  string `json:"role"`
-					Field string `json:"field"`
-					Value string `json:"value"`
-					Reset bool   `json:"reset"`
-				} `json:"settings"`
+				Settings []SettingEdit `json:"settings"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				return badRequest("invalid json")
 			}
-			if len(req.Settings) == 0 {
-				return badRequest("no settings to update")
+			out, err := svc.Update(ctx, EditsOf(req.Settings))
+			if writeInvalid(w, err) {
+				return nil
 			}
-
-			edits := make([]settings.Edit, 0, len(req.Settings))
-			for _, e := range req.Settings {
-				edits = append(edits, settings.Edit{
-					Role:  e.Role,
-					Field: e.Field,
-					Value: e.Value,
-					Reset: e.Reset,
-				})
-			}
-
-			// The provider keys are the saved fields with no row behind them:
-			// they are written onto the role's agents, so a key for a role with
-			// no agent is refused here rather than accepted and dropped. The
-			// refusal is per field — the batch's other edits save exactly as they
-			// always did, and the answer names the key that did not go — in the
-			// field shape the console already renders, because the fix is a wizard
-			// action: install the role, then come back to this box (or type the
-			// key in the wizard itself). Refusing the whole batch is what made a
-			// Settings page unusable before the first install.
-			accepted, keyErrs := acceptedEdits(ctx, edits, rec, installs)
-
-			if err := s.Save(ctx, accepted); err != nil {
-				// A refused edit is the caller's answer, not a failure to
-				// hide: each bad field, named, so the form can mark it.
-				var invalid *settings.ValidationError
-				if errors.As(err, &invalid) {
-					writeJSON(w, http.StatusBadRequest, struct {
-						Error  string                `json:"error"`
-						Fields []settings.FieldError `json:"fields"`
-					}{
-						Error:  "invalid settings",
-						Fields: append(invalid.Fields, keyErrs...),
-					})
-					return nil
-				}
-				log.Printf("api: settings: store.Save: %v", err)
-				return errSettings
-			}
-
-			// Saved. Now the pass over exactly the resources those fields
-			// touch (design decision 8's targeted trigger): an edited persona
-			// text has nothing to say about an agent's llm, and a pass that
-			// swept everything anyway is the periodic loop with its timer
-			// removed. A failing pass is logged, not answered: the settings
-			// are saved — that is the PUT's promise — and "Check now" or the
-			// next save tries the resources again.
-			scope := reconcile.ScopeNone
-			for _, e := range accepted {
-				scope |= reconcileScopeFor(e.Field)
-			}
-			if scope != reconcile.ScopeNone && rec != nil {
-				if sum, err := rec.Pass(ctx, scope); err != nil {
-					log.Printf("api: settings: reconcile after save: %v", err)
-				} else {
-					logPass("settings save", sum)
-				}
-			}
-
-			out, err := s.All(ctx)
 			if err != nil {
-				log.Printf("api: settings: store.All: %v", err)
-				return errSettings
+				return err
 			}
-			settings.MaskSecrets(out)
-
-			// The keys go out last, after the pass above: a role that just moved
-			// onto a key-based provider has its other agent fields written by
-			// that pass, and the key lands on an agent that exists and is wired
-			// as the settings now say. Unlike a failing pass — which is logged,
-			// because the settings are the PUT's promise and the next pass tries
-			// again — a key that did not land is answered: there is no later pass
-			// that will retry it, because the plugin kept no copy to retry from.
-			writeJSON(w, http.StatusOK, settingsResponse{Settings: out, Fields: append(pushLLMKeys(ctx, rec, accepted, out), keyErrs...)})
+			writeJSON(w, http.StatusOK, out)
 			return nil
 		})
 	})
 
-	// GET /api/instances — the configured Forgejo instances, in the order the
-	// Settings page lists them. The wizard's Instance step draws its select
-	// from this list; an empty list is what tells it to link the admin to
-	// Settings instead of offering an empty select.
+	// GET /api/instances — the wizard's Instance step draws its select from this
+	// list; an empty list is what tells it to link the admin to Settings instead.
 	mux.HandleFunc("GET /api/instances", func(w http.ResponseWriter, r *http.Request) {
 		gate(w, r, h, func(ctx context.Context, caller *hub.Caller) error {
-			out, err := s.ListInstances(ctx)
+			out, err := svc.Instances(ctx)
 			if err != nil {
-				log.Printf("api: settings: store.ListInstances: %v", err)
-				return errSettings
+				return err
 			}
 			writeJSON(w, http.StatusOK, instancesResponse{Instances: out})
 			return nil
 		})
 	})
 
-	// PUT /api/instances — replace the whole list. Like the settings PUT, a
-	// refused write names each bad row and changes nothing; on success the
-	// answer is the stored list, so the console sees the normalized addresses
-	// without a second read.
 	mux.HandleFunc("PUT /api/instances", func(w http.ResponseWriter, r *http.Request) {
 		gate(w, r, h, func(ctx context.Context, caller *hub.Caller) error {
 			var req struct {
@@ -243,73 +330,52 @@ func NewSettings(h hub.Client, s settingsOps, rec passRunner, installs installsR
 			if req.Instances == nil {
 				return badRequest("instances")
 			}
-
-			if err := s.SaveInstances(ctx, *req.Instances); err != nil {
-				var invalid *settings.ValidationError
-				if errors.As(err, &invalid) {
-					writeJSON(w, http.StatusBadRequest, struct {
-						Error  string                `json:"error"`
-						Fields []settings.FieldError `json:"fields"`
-					}{
-						Error:  "invalid instances",
-						Fields: invalid.Fields,
-					})
-					return nil
-				}
-				log.Printf("api: settings: store.SaveInstances: %v", err)
-				return errSettings
+			out, err := svc.SaveInstances(ctx, *req.Instances)
+			if writeInvalid(w, err) {
+				return nil
 			}
-
-			out, err := s.ListInstances(ctx)
 			if err != nil {
-				log.Printf("api: settings: store.ListInstances: %v", err)
-				return errSettings
+				return err
 			}
 			writeJSON(w, http.StatusOK, instancesResponse{Instances: out})
 			return nil
 		})
 	})
 
-	// POST /api/settings/reconcile — "Check now": one drift pass over everything,
-	// answered with the per-resource summary, plus the LLM reachability check over
-	// the pairs the settings name. This is where drift shows itself — and where a
-	// provider that cannot serve shows itself too, because a button named "check"
-	// that never asks the question is how a broken configuration reads as healthy.
-	// The periodic loop stays drift-only: pinging a third-party provider on a timer
-	// is cost and flake the plugin cannot repair away.
 	mux.HandleFunc("POST /api/settings/reconcile", func(w http.ResponseWriter, r *http.Request) {
-		if rec == nil {
-			writeError(w, http.StatusServiceUnavailable, "this plugin has no hub to reconcile against")
+		if svc.rec == nil {
+			writeError(w, http.StatusServiceUnavailable, errNoReconciler.Error())
 			return
 		}
 		gate(w, r, h, func(ctx context.Context, caller *hub.Caller) error {
-			sum, err := rec.Pass(ctx, reconcile.ScopeAll)
+			sum, err := svc.Reconcile(ctx)
 			if err != nil {
-				log.Printf("api: settings: reconcile: %v", err)
 				return err
 			}
-			checks, err := rec.CheckLLMs(ctx)
-			if err != nil {
-				// The reachability half not running fails the whole answer: a summary
-				// that silently omits it would let "nothing to fix" stand for a check
-				// that was never made — the exact misreport this route exists to end.
-				// The drift pass already wrote what it found, so a retry loses nothing.
-				log.Printf("api: settings: reconcile llm check: %v", err)
-				return fmt.Errorf("llm check: %w", err)
-			}
-			sum.LLMChecks = checks
-			if sum.LLMChecks == nil {
-				// One shape for the console: the list is empty when nothing was
-				// flagged, never null.
-				sum.LLMChecks = []reconcile.LLMCheck{}
-			}
-			logPass("check now", sum)
 			writeJSON(w, http.StatusOK, sum)
 			return nil
 		})
 	})
 
 	return mux
+}
+
+// SettingEdit is one edit as the PUT body and the settings_update tool both carry
+// it: an edit sets value (and marks the field dirty), a reset re-adopts the default.
+type SettingEdit struct {
+	Role  string `json:"role"`
+	Field string `json:"field"`
+	Value string `json:"value"`
+	Reset bool   `json:"reset"`
+}
+
+// EditsOf turns the wire edits into the store's.
+func EditsOf(in []SettingEdit) []settings.Edit {
+	edits := make([]settings.Edit, 0, len(in))
+	for _, e := range in {
+		edits = append(edits, settings.Edit{Role: e.Role, Field: e.Field, Value: e.Value, Reset: e.Reset})
+	}
+	return edits
 }
 
 // acceptedEdits is the pre-save rule for the fields whose storage is not a row:

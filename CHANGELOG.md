@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.3.0...v0.4.0) (2026-12-05)
+
+
+### Features
+
+* **mcp:** settings tools, so the plugin is fully controllable over MCP ([8d74e12](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/8d74e129a0485373c8a7c23854ff4c1ef5465a4b))
+* **mcp:** settings tools, so the plugin is fully controllable over MCP ([469e2a7](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/469e2a74c5a53f9f6586f116614b266865c7a6ea))
+* **settings:** a per-role thinking level map, written onto the agents ([2003eb6](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/2003eb65116df8ae8e2009569d19cdec3d4db582))
+* **settings:** a per-role thinking level map, written onto the agents ([88b67df](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/88b67dfc37c59b8cc1fddbfbd6cfeedfcac8df25))
+* **ui:** lay pages out with the console's layout classes ([#39](https://github.com/ainsel-project/ainsel-plugin-forgejo/issues/39)) ([325b22d](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/325b22d38f49d5d4261a8d1c463801a858e49cf7))
+
+
+### Bug Fixes
+
+* **#18:** shared FieldGrid/CardGrid align fields on a fixed grid ([#21](https://github.com/ainsel-project/ainsel-plugin-forgejo/issues/21)) ([cf5b23d](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/cf5b23d60da69f41091f8a447c9ea36d1ed00eb6))
+* **#20:** single-source every version string through release-please ([#23](https://github.com/ainsel-project/ainsel-plugin-forgejo/issues/23)) ([7232c5a](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/7232c5a1c7399126e983ad3bbbea518fc237c698))
+* **reconcile:** write managed agents as the plugin after a settings save ([3d3d572](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/3d3d572f748b298ef49da37e219c46029ea123d4))
+* **reconcile:** write managed agents as the plugin after a settings save ([2920177](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/2920177b0983611d0ad9c488ef26217e3677d56e))
+
 ## [0.3.0](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.2.0...v0.3.0) (2026-11-22)
 
 

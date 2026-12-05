@@ -19,6 +19,8 @@ package reconcile
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -168,13 +170,17 @@ func (e Engine) log(slug, msg string) {
 const subjectRetention = 45 * 24 * time.Hour
 
 // Pass reconciles every install the plugin can act for, within scope: which
-// resources it reads and may write. ctx is wrapped with hub.WithBackground for
-// all hub calls — the reconcile is the plugin writing its own resources, not
-// acting as whoever happened to save a setting. It answers with what it
+// resources it reads and may write. Every hub call is made as the plugin
+// (hub.WithoutCredential, then hub.WithBackground) — the reconcile is the plugin
+// writing its own resources, not acting as whoever happened to save a setting.
+// Dropping the credential matters: a settings save runs the pass on the admin's
+// request context, and a staged credential wins over WithBackground, so without
+// it every write to an agent stamped managedBy plugin-forgejo reaches the hub as
+// the admin and is refused with 409. It answers with what it
 // updated and what the hub refused; the error is reserved for the pass itself
 // not running (no group access to read, no installs to ask about).
 func (e Engine) Pass(ctx context.Context, scope Scope) (Summary, error) {
-	ctx = hub.WithBackground(ctx)
+	ctx = hub.WithBackground(hub.WithoutCredential(ctx))
 	sum := newSummary()
 
 	// Read the plugin's group access.
@@ -362,7 +368,8 @@ func (e Engine) PushLLMKey(ctx context.Context, role, provider, key string) erro
 	if field == "" {
 		return fmt.Errorf("provider %q has no plugin-held key", provider)
 	}
-	ctx = hub.WithBackground(ctx)
+	// As the plugin, like Pass: this runs on the admin's settings request.
+	ctx = hub.WithBackground(hub.WithoutCredential(ctx))
 
 	installs, err := e.Store.List(ctx)
 	if err != nil {
@@ -475,6 +482,10 @@ type desiredState struct {
 	customURL map[setup.Role]string
 	llmKeys   map[setup.Role]setup.RoleLLM
 
+	// thinkingMap is each role's llmThinkingLevelMap, parsed. A role with no
+	// entry has no map set, and the pass leaves its agents' map alone.
+	thinkingMap map[setup.Role]map[string]string
+
 	// MCP wiring. Like the wizard's reading, the pair comes off the first
 	// role's rows: the registry keeps a value per role because every settings
 	// field lives per role, but an install has one forge MCP server.
@@ -494,6 +505,8 @@ func (e Engine) desiredState(ctx context.Context) (desiredState, error) {
 		llm:       make(map[setup.Role]hub.LLMSpec, len(settings.Roles)),
 		customURL: make(map[setup.Role]string, len(settings.Roles)),
 		llmKeys:   make(map[setup.Role]setup.RoleLLM, len(settings.Roles)),
+
+		thinkingMap: make(map[setup.Role]map[string]string, len(settings.Roles)),
 	}
 	for _, role := range settings.Roles {
 		d.persona[role] = settings.Default(role, settings.FieldPersonaText)
@@ -536,6 +549,12 @@ func (e Engine) desiredState(ctx context.Context) (desiredState, error) {
 			d.llm[role] = llm
 		case settings.FieldLLMCustomUrl:
 			d.customURL[role] = s.Value
+		case settings.FieldLLMThinkingLevelMap:
+			// A row the save path would refuse (written by hand) is no map: a
+			// pass never writes a level the hub will reject.
+			if m, err := settings.ParseThinkingLevelMap(s.Value); err == nil && m != nil {
+				d.thinkingMap[role] = m
+			}
 		case settings.FieldLLMOpenAIAuthMethod:
 			// The method, not a key: the hub reads it back, so the pass may
 			// correct it. The four key fields are never answered by the store
@@ -896,6 +915,15 @@ func (e Engine) reconcileAgent(ctx context.Context, in *setup.Install, role setu
 			url := wantURL
 			update.CustomURL = &url
 		}
+	}
+
+	// The thinking-level map, when the role sets one. The hub reads it back, so
+	// drift is seen against the agent; a role without one leaves the agent's map
+	// alone, so a map set in the console is not fought.
+	if wantMap, ok := want.thinkingMap[role]; ok && !maps.Equal(agent.ThinkingLevelMap, wantMap) {
+		record("thinkingLevelMap", formatLevelMap(agent.ThinkingLevelMap), formatLevelMap(wantMap))
+		m := maps.Clone(wantMap)
+		update.ThinkingLevelMap = &m
 	}
 
 	// The manifest's fixed sets, written exact when the hub disagrees. Order
@@ -1286,4 +1314,17 @@ func sameNames(have, want []string) bool {
 		}
 	}
 	return true
+}
+
+// formatLevelMap renders a thinking-level map for the log, keys in order so
+// the same map always reads the same.
+func formatLevelMap(m map[string]string) string {
+	if len(m) == 0 {
+		return "{}"
+	}
+	parts := make([]string, 0, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		parts = append(parts, k+":"+m[k])
+	}
+	return "{" + strings.Join(parts, ",") + "}"
 }

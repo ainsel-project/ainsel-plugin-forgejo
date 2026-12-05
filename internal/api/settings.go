@@ -583,7 +583,7 @@ func reconcileScopeFor(field string) reconcile.Scope {
 	case settings.FieldLLMProvider, settings.FieldLLMModel,
 		settings.FieldLLMCustomUrl, settings.FieldLLMCustomKey,
 		settings.FieldLLMOpenAIKey, settings.FieldLLMAnthropicKey, settings.FieldLLMGoogleKey,
-		settings.FieldLLMOpenAIAuthMethod:
+		settings.FieldLLMOpenAIAuthMethod, settings.FieldLLMThinkingLevelMap:
 		return reconcile.ScopeAgent
 	case settings.FieldMCPUrl, settings.FieldMCPTokenFromEnv:
 		return reconcile.ScopeMCPServer

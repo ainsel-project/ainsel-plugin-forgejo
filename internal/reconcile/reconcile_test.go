@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -776,6 +777,71 @@ func TestOnceAgentDriftLLMReset(t *testing.T) {
 	if !found {
 		t.Logf("logs: %v", logs)
 		t.Fatalf("Log: no message about resetting the llm")
+	}
+}
+
+// TestPassFromAUserRequestWritesAsThePlugin is the settings-save trigger: the pass runs
+// on the context of the admin's PUT, which carries the admin's credential. The hub
+// refuses every write to an agent stamped managedBy plugin-forgejo unless the plugin
+// itself makes it, so a pass that inherits the admin's credential gets a 409 on exactly
+// the agents it owns and leaves their model where it was.
+func TestPassFromAUserRequestWritesAsThePlugin(t *testing.T) {
+	ctx := hub.WithCredential(context.Background(), "ainsel_admin-session")
+	st, cleanup := tmpStore(t)
+	defer cleanup()
+
+	install := setup.Install{
+		Slug:          "app",
+		LayoutVersion: setup.LayoutManagedAgents,
+		GroupID:       "g-1",
+		Roles: map[setup.Role]setup.RoleState{
+			setup.RoleRefiner: {
+				AgentID:     "a-refiner",
+				ImageID:     "img-refiner",
+				PersonaID:   "p-refiner",
+				BotLogin:    "refiner-app",
+				LLMProvider: "ollama-cloud",
+				LLMModel:    "llama3.3",
+			},
+		},
+		ConnectorID: "c-app",
+	}
+	if err := st.Save(ctx, install); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	f := &hub.Fake{
+		EnforceManaged:   true,
+		ManagedBy:        map[string]string{"agent:a-refiner": "plugin-forgejo"},
+		PluginGroupsSeed: []string{"g-1"},
+		SeedImages: map[string]hub.Image{
+			"img-refiner": {ID: "img-refiner", ImageURL: "image:1.0"},
+		},
+		Triggers: map[string][]setup.Trigger{},
+		SeedAgents: map[string]hub.Agent{
+			"a-refiner": {
+				ID:        "a-refiner",
+				ImageRef:  "img-refiner",
+				PersonaID: "p-refiner",
+				// Drifted from the settings' model, which the pass sets back.
+				LLM: &hub.LLMSpec{Provider: "custom", Model: "qwen3.8-flash-next"},
+			},
+		},
+	}
+
+	engine := Engine{Hub: f, Store: st, Log: func(slug, msg string) {}}
+	sum, err := engine.Pass(ctx, ScopeAll)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if len(sum.Refused) != 0 {
+		t.Fatalf("Refused: got %+v, want none — the pass must write as the plugin, not as the admin", sum.Refused)
+	}
+	if len(f.UpdatedAgents) != 1 {
+		t.Fatalf("UpdatedAgents: got %d, want 1", len(f.UpdatedAgents))
+	}
+	if got := f.UpdatedAgents[0].Update.LLM; got == nil || got.Provider != "ollama-cloud" || got.Model != "llama3.3" {
+		t.Fatalf("UpdateAgent llm: got %+v, want the settings' ollama-cloud/llama3.3", got)
 	}
 }
 
@@ -3099,4 +3165,67 @@ func (h failingAgentHub) UpdateAgent(ctx context.Context, id string, u hub.Agent
 		return errors.New("hub refused the write")
 	}
 	return h.Fake.UpdateAgent(ctx, id, u)
+}
+
+// A role's llmThinkingLevelMap is written onto its agent when the agent holds
+// a different map, and a second pass has nothing left to fix.
+func TestPassWritesTheRolesThinkingLevelMap(t *testing.T) {
+	ctx := context.Background()
+	in := inSyncInstall("app")
+	st := &fakeStore{rows: []setup.Install{cloneInstall(in)}}
+	f := inSyncHub(in)
+	set := fakeSettings{rows: []settings.Setting{
+		{Role: "refiner", Field: settings.FieldLLMThinkingLevelMap, Value: `{"minimal":"low","medium":"high"}`},
+	}}
+	engine := Engine{Hub: f, Store: st, Settings: set, Log: func(slug, msg string) {}}
+
+	if _, err := engine.Pass(ctx, ScopeAll); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	refiner := in.Roles[setup.RoleRefiner].AgentID
+	var wrote *map[string]string
+	for _, u := range f.UpdatedAgents {
+		if u.ID != refiner && u.Update.ThinkingLevelMap != nil {
+			t.Errorf("agent %s got a thinkingLevelMap; only the refiner's role sets one", u.ID)
+		}
+		if u.ID == refiner {
+			wrote = u.Update.ThinkingLevelMap
+		}
+	}
+	if wrote == nil || !maps.Equal(*wrote, map[string]string{"minimal": "low", "medium": "high"}) {
+		t.Fatalf("refiner thinkingLevelMap write = %v, want minimal:low, medium:high", wrote)
+	}
+
+	f.UpdatedAgents = nil
+	if _, err := engine.Pass(ctx, ScopeAll); err != nil {
+		t.Fatalf("second Pass: %v", err)
+	}
+	for _, u := range f.UpdatedAgents {
+		if u.Update.ThinkingLevelMap != nil {
+			t.Errorf("second pass rewrote %s's map: nothing should be left to fix", u.ID)
+		}
+	}
+}
+
+// Without the setting the pass leaves an agent's map alone: a map set in the
+// console (or through the hub's MCP) is not fought.
+func TestPassLeavesAThinkingLevelMapAloneWithoutTheSetting(t *testing.T) {
+	ctx := context.Background()
+	in := inSyncInstall("app")
+	st := &fakeStore{rows: []setup.Install{cloneInstall(in)}}
+	f := inSyncHub(in)
+	refiner := in.Roles[setup.RoleRefiner].AgentID
+	a := f.SeedAgents[refiner]
+	a.ThinkingLevelMap = map[string]string{"medium": "high"}
+	f.SeedAgents[refiner] = a
+
+	engine := Engine{Hub: f, Store: st, Settings: fakeSettings{}, Log: func(slug, msg string) {}}
+	if _, err := engine.Pass(ctx, ScopeAll); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	for _, u := range f.UpdatedAgents {
+		if u.Update.ThinkingLevelMap != nil {
+			t.Fatalf("pass wrote %s's thinkingLevelMap with no setting", u.ID)
+		}
+	}
 }

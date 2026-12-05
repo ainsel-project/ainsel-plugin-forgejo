@@ -41,7 +41,7 @@ type LLMCheck struct {
 // unknown, never ok. The error is reserved for the check itself not running: settings
 // that cannot be read, or a caller that went away.
 func (e Engine) CheckLLMs(ctx context.Context) ([]LLMCheck, error) {
-	ctx = hub.WithBackground(ctx)
+	ctx = hub.WithBackground(hub.WithoutCredential(ctx))
 
 	want, err := e.desiredState(ctx)
 	if err != nil {

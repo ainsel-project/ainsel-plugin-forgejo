@@ -3558,3 +3558,39 @@ func TestCheckLLMCanceledCallerIsAnError(t *testing.T) {
 		t.Fatalf("CheckLLM = %v, want a context.Canceled error", err)
 	}
 }
+
+// A map-only update reaches the hub as llm.thinkingLevelMap with no provider,
+// and GetAgent reads the map back.
+func TestUpdateAgentSendsAThinkingLevelMapAlone(t *testing.T) {
+	h := newHubServer(t)
+	h.reply(http.MethodPut, "/api/v1/agents/a-1", http.StatusOK, "")
+	h.get("/api/v1/agents/a-1", `{"id":"a-1","name":"a","llm":{"model":"qwen4-35b-a3b","provider":"custom","thinkingLevelMap":{"medium":"high"}}}`)
+
+	c := h.client()
+	m := map[string]string{"medium": "high", "minimal": "low"}
+	if err := c.UpdateAgent(WithBackground(context.Background()), "a-1", AgentUpdate{ThinkingLevelMap: &m}); err != nil {
+		t.Fatalf("UpdateAgent: %v", err)
+	}
+	var body struct {
+		LLM map[string]any `json:"llm"`
+	}
+	raw := h.calls(http.MethodPut, "/api/v1/agents/a-1")[0].Body
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		t.Fatalf("body is not JSON: %s", raw)
+	}
+	levels, _ := body.LLM["thinkingLevelMap"].(map[string]any)
+	if levels["medium"] != "high" || levels["minimal"] != "low" {
+		t.Errorf("llm.thinkingLevelMap = %v, want medium:high, minimal:low (body %s)", body.LLM["thinkingLevelMap"], raw)
+	}
+	if _, ok := body.LLM["provider"]; ok {
+		t.Errorf("a map-only update sent a provider: %s", raw)
+	}
+
+	agent, err := c.GetAgent(WithBackground(context.Background()), "a-1")
+	if err != nil {
+		t.Fatalf("GetAgent: %v", err)
+	}
+	if agent.ThinkingLevelMap["medium"] != "high" {
+		t.Errorf("GetAgent ThinkingLevelMap = %v, want medium:high", agent.ThinkingLevelMap)
+	}
+}

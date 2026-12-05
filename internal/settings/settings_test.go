@@ -131,6 +131,10 @@ func TestSaveRoundTripAcrossReopen(t *testing.T) {
 				// The same rule for the other dropdown: only a listed method saves.
 				value = "ChatGPTSignIn"
 			}
+			if field == FieldLLMThinkingLevelMap {
+				// Only a JSON object of known levels saves.
+				value = `{"medium":"high"}`
+			}
 			if isLLMKeyField(field) {
 				// The key fields are a pass-through: a save carrying one writes
 				// no row, so the round trip has nothing to bring back. The
@@ -1242,5 +1246,32 @@ func TestSaveRefusesAPatrolOutsideTenMinutesToADay(t *testing.T) {
 		if err := s.Save(ctx, []Edit{{Role: role, Field: FieldPatrolInterval, Value: "1h"}}); err == nil {
 			t.Errorf("Save(%s.patrolInterval) = nil, want a refusal: only the developer has a patrol", role)
 		}
+	}
+}
+
+// llmThinkingLevelMap saves only a JSON object of known levels; empty is the
+// "no map" default and always saves.
+func TestThinkingLevelMapValidation(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		ok    bool
+	}{
+		{"", true},
+		{`{"medium":"high","max":""}`, true},
+		{`{"medum":"high"}`, false},
+		{`["medium"]`, false},
+		{`not json`, false},
+	} {
+		err := checkEdit(Edit{Role: "developer", Field: FieldLLMThinkingLevelMap, Value: tc.value})
+		if (err == nil) != tc.ok {
+			t.Errorf("checkEdit(%q) = %v, want ok=%v", tc.value, err, tc.ok)
+		}
+	}
+	m, err := ParseThinkingLevelMap(`{"minimal":"low","medium":"high"}`)
+	if err != nil || len(m) != 2 || m["medium"] != "high" {
+		t.Fatalf("ParseThinkingLevelMap = %v, %v", m, err)
+	}
+	if m, err := ParseThinkingLevelMap(""); err != nil || m != nil {
+		t.Fatalf("ParseThinkingLevelMap(\"\") = %v, %v, want nil, nil", m, err)
 	}
 }

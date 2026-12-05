@@ -66,6 +66,11 @@ The plan refuses before anything is written, and names the fix.
 4. **Is it excluded?** An issue carrying the exclude label is left off the refiner, by design.
 5. **The right forge?** The bots, hook and triggers belong to one organisation on one
    instance. Check the install's address before suspecting the trigger.
+6. **`unsupported … reasoning_effort "medium"` in the agent's log?** pi sends its thinking
+   level as the request's reasoning effort, and some models accept only a subset (Qwen4
+   takes `off`, `low`, `high`, `xhigh`). Set the role's **Thinking level map** on Settings,
+   e.g. `{"minimal":"low","medium":"high","max":"xhigh"}` — the next pass writes it onto the
+   role's agents as `llm.thinkingLevelMap`. Needs a hub with that field (the first AInsel release after 0.4.0, ainsel-project/ainsel#412).
 
 ## The LLM check says unreachable or unknown
 

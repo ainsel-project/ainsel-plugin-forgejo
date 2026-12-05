@@ -693,6 +693,7 @@ func (c *HTTPClient) GetAgent(ctx context.Context, id string) (Agent, error) {
 	}
 	if resp.LLM != nil {
 		agent.LLM = &LLMSpec{Model: resp.LLM.Model, Provider: resp.LLM.Provider}
+		agent.ThinkingLevelMap = resp.LLM.ThinkingLevelMap
 	}
 	if resp.MCP != nil {
 		for _, s := range resp.MCP.Servers {
@@ -755,6 +756,12 @@ func (c *HTTPClient) UpdateAgent(ctx context.Context, id string, u AgentUpdate) 
 	}
 	if u.LLM != nil {
 		req.LLM = &agentLLM{Model: u.LLM.Model, Provider: u.LLM.Provider}
+	}
+	if u.ThinkingLevelMap != nil {
+		if req.LLM == nil {
+			req.LLM = &agentLLM{}
+		}
+		req.LLM.ThinkingLevelMap = *u.ThinkingLevelMap
 	}
 	if u.MCPServers != nil {
 		req.MCP = &agentMCP{Servers: *u.MCPServers}
@@ -1534,6 +1541,9 @@ type agentPersonaRef struct {
 type agentLLM struct {
 	Model    string `json:"model"`
 	Provider string `json:"provider,omitempty"`
+	// ThinkingLevelMap is llm.thinkingLevelMap. An update that carries only the
+	// map sends an empty model, which the hub reads as "keep the model".
+	ThinkingLevelMap map[string]string `json:"thinkingLevelMap,omitempty"`
 }
 
 // agentMCP selects MCP servers by registry name; the hub resolves each to its URL and

@@ -168,13 +168,17 @@ func (e Engine) log(slug, msg string) {
 const subjectRetention = 45 * 24 * time.Hour
 
 // Pass reconciles every install the plugin can act for, within scope: which
-// resources it reads and may write. ctx is wrapped with hub.WithBackground for
-// all hub calls — the reconcile is the plugin writing its own resources, not
-// acting as whoever happened to save a setting. It answers with what it
+// resources it reads and may write. Every hub call is made as the plugin
+// (hub.WithoutCredential, then hub.WithBackground) — the reconcile is the plugin
+// writing its own resources, not acting as whoever happened to save a setting.
+// Dropping the credential matters: a settings save runs the pass on the admin's
+// request context, and a staged credential wins over WithBackground, so without
+// it every write to an agent stamped managedBy plugin-forgejo reaches the hub as
+// the admin and is refused with 409. It answers with what it
 // updated and what the hub refused; the error is reserved for the pass itself
 // not running (no group access to read, no installs to ask about).
 func (e Engine) Pass(ctx context.Context, scope Scope) (Summary, error) {
-	ctx = hub.WithBackground(ctx)
+	ctx = hub.WithBackground(hub.WithoutCredential(ctx))
 	sum := newSummary()
 
 	// Read the plugin's group access.
@@ -362,7 +366,8 @@ func (e Engine) PushLLMKey(ctx context.Context, role, provider, key string) erro
 	if field == "" {
 		return fmt.Errorf("provider %q has no plugin-held key", provider)
 	}
-	ctx = hub.WithBackground(ctx)
+	// As the plugin, like Pass: this runs on the admin's settings request.
+	ctx = hub.WithBackground(hub.WithoutCredential(ctx))
 
 	installs, err := e.Store.List(ctx)
 	if err != nil {

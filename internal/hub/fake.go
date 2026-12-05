@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -762,6 +763,9 @@ func (f *Fake) UpdateAgent(ctx context.Context, id string, u AgentUpdate) error 
 	}
 	if u.CustomURL != nil {
 		agent.CustomURL = *u.CustomURL
+	}
+	if u.ThinkingLevelMap != nil {
+		agent.ThinkingLevelMap = maps.Clone(*u.ThinkingLevelMap)
 	}
 	if u.CustomKey != nil {
 		agent.CustomKey = *u.CustomKey

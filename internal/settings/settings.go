@@ -30,6 +30,7 @@ package settings
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -87,6 +88,13 @@ const (
 	FieldLLMOpenAIAuthMethod = "llmOpenAIAuthMethod"
 	FieldLLMAnthropicKey     = "llmAnthropicKey"
 	FieldLLMGoogleKey        = "llmGoogleKey"
+	// FieldLLMThinkingLevelMap is a JSON object mapping pi's thinking levels to
+	// the reasoning-effort value the role's model accepts, e.g.
+	// {"minimal":"low","medium":"high"} for a model that rejects those levels
+	// (Qwen4 answers "medium" with a 400). It is written to the agents'
+	// llm.thinkingLevelMap. Empty — the default — leaves whatever map the
+	// agents hold alone, so a map set in the console is not fought.
+	FieldLLMThinkingLevelMap = "llmThinkingLevelMap"
 	FieldMCPUrl              = "mcpUrl"
 	FieldMCPTokenFromEnv     = "mcpTokenFromEnv"
 
@@ -111,6 +119,7 @@ var Fields = []string{
 	FieldLLMOpenAIAuthMethod,
 	FieldLLMAnthropicKey,
 	FieldLLMGoogleKey,
+	FieldLLMThinkingLevelMap,
 	FieldMCPUrl,
 	FieldMCPTokenFromEnv,
 	FieldPatrolEnabled,
@@ -1026,6 +1035,14 @@ func checkEdit(e Edit) *FieldError {
 			return bad("unknown LLM provider (want " + strings.Join(llmProviderValues(), ", ") + ")")
 		}
 	}
+	if e.Field == FieldLLMThinkingLevelMap && e.Value != "" {
+		// Checked here for the same reason as the provider: the hub refuses a
+		// level it does not know, and that refusal would surface on the next
+		// agent write rather than on the save that caused it.
+		if _, err := ParseThinkingLevelMap(e.Value); err != nil {
+			return bad(err.Error())
+		}
+	}
 	if e.Field == FieldLLMOpenAIAuthMethod {
 		// Same rule for the same reason: the value goes to the hub as
 		// openAI.authMethod, and a string the hub does not know would surface as
@@ -1152,4 +1169,27 @@ func checkSkillText(role setup.Role, value string) error {
 		}
 	}
 	return nil
+}
+
+// ThinkingLevels are pi's thinking levels, the keys llmThinkingLevelMap may
+// name — the same list the hub and the Agent CRD accept.
+var ThinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// ParseThinkingLevelMap reads an llmThinkingLevelMap value: a JSON object of
+// thinking level to the value the model accepts ("" marks a level
+// unsupported). An empty value is no map at all, answered as nil.
+func ParseThinkingLevelMap(value string) (map[string]string, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal([]byte(value), &m); err != nil {
+		return nil, fmt.Errorf("llmThinkingLevelMap must be a JSON object of level to value, e.g. {\"medium\":\"high\"}: %v", err)
+	}
+	for k := range m {
+		if !slices.Contains(ThinkingLevels, k) {
+			return nil, fmt.Errorf("llmThinkingLevelMap key %q is not a thinking level (want one of %s)", k, strings.Join(ThinkingLevels, ", "))
+		}
+	}
+	return m, nil
 }

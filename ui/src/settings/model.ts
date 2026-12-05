@@ -115,6 +115,13 @@ export const GROUPS: { title: string; desc: string; fields: FieldSpec[] }[] = [
         mono: true,
         secret: true,
       },
+      {
+        field: "llmThinkingLevelMap",
+        label: "Thinking level map",
+        help: "Optional JSON object from pi's thinking levels (off, minimal, low, medium, high, xhigh, max) to the reasoning-effort value the model accepts — e.g. Qwen4 rejects medium, so map it to high. \"\" marks a level unsupported. Leave empty to keep whatever map the role's agents hold.",
+        placeholder: '{"minimal":"low","medium":"high"}',
+        mono: true,
+      },
     ],
   },
   {

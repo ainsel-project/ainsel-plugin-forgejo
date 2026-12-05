@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -3099,4 +3100,67 @@ func (h failingAgentHub) UpdateAgent(ctx context.Context, id string, u hub.Agent
 		return errors.New("hub refused the write")
 	}
 	return h.Fake.UpdateAgent(ctx, id, u)
+}
+
+// A role's llmThinkingLevelMap is written onto its agent when the agent holds
+// a different map, and a second pass has nothing left to fix.
+func TestPassWritesTheRolesThinkingLevelMap(t *testing.T) {
+	ctx := context.Background()
+	in := inSyncInstall("app")
+	st := &fakeStore{rows: []setup.Install{cloneInstall(in)}}
+	f := inSyncHub(in)
+	set := fakeSettings{rows: []settings.Setting{
+		{Role: "refiner", Field: settings.FieldLLMThinkingLevelMap, Value: `{"minimal":"low","medium":"high"}`},
+	}}
+	engine := Engine{Hub: f, Store: st, Settings: set, Log: func(slug, msg string) {}}
+
+	if _, err := engine.Pass(ctx, ScopeAll); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	refiner := in.Roles[setup.RoleRefiner].AgentID
+	var wrote *map[string]string
+	for _, u := range f.UpdatedAgents {
+		if u.ID != refiner && u.Update.ThinkingLevelMap != nil {
+			t.Errorf("agent %s got a thinkingLevelMap; only the refiner's role sets one", u.ID)
+		}
+		if u.ID == refiner {
+			wrote = u.Update.ThinkingLevelMap
+		}
+	}
+	if wrote == nil || !maps.Equal(*wrote, map[string]string{"minimal": "low", "medium": "high"}) {
+		t.Fatalf("refiner thinkingLevelMap write = %v, want minimal:low, medium:high", wrote)
+	}
+
+	f.UpdatedAgents = nil
+	if _, err := engine.Pass(ctx, ScopeAll); err != nil {
+		t.Fatalf("second Pass: %v", err)
+	}
+	for _, u := range f.UpdatedAgents {
+		if u.Update.ThinkingLevelMap != nil {
+			t.Errorf("second pass rewrote %s's map: nothing should be left to fix", u.ID)
+		}
+	}
+}
+
+// Without the setting the pass leaves an agent's map alone: a map set in the
+// console (or through the hub's MCP) is not fought.
+func TestPassLeavesAThinkingLevelMapAloneWithoutTheSetting(t *testing.T) {
+	ctx := context.Background()
+	in := inSyncInstall("app")
+	st := &fakeStore{rows: []setup.Install{cloneInstall(in)}}
+	f := inSyncHub(in)
+	refiner := in.Roles[setup.RoleRefiner].AgentID
+	a := f.SeedAgents[refiner]
+	a.ThinkingLevelMap = map[string]string{"medium": "high"}
+	f.SeedAgents[refiner] = a
+
+	engine := Engine{Hub: f, Store: st, Settings: fakeSettings{}, Log: func(slug, msg string) {}}
+	if _, err := engine.Pass(ctx, ScopeAll); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	for _, u := range f.UpdatedAgents {
+		if u.Update.ThinkingLevelMap != nil {
+			t.Fatalf("pass wrote %s's thinkingLevelMap with no setting", u.ID)
+		}
+	}
 }

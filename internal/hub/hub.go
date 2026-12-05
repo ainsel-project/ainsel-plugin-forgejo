@@ -489,6 +489,10 @@ type Agent struct {
 	CustomURL      string
 	CustomKey      string
 
+	// ThinkingLevelMap is the agent's llm.thinkingLevelMap: pi thinking level to
+	// the value its model accepts. Nil when the agent holds none.
+	ThinkingLevelMap map[string]string
+
 	// OpenAIAuthMethod is the agent's openAI.authMethod as the hub answers it —
 	// "APIKey" when the agent names none, which is the hub's own default.
 	OpenAIAuthMethod string
@@ -537,6 +541,10 @@ type AgentUpdate struct {
 	GoogleKey      *string `json:"googleKey,omitempty"`
 	CustomURL      *string `json:"customURL,omitempty"`
 	CustomKey      *string `json:"customKey,omitempty"`
+
+	// ThinkingLevelMap writes the agent's llm.thinkingLevelMap whole. Nil leaves
+	// the map the agent holds alone.
+	ThinkingLevelMap *map[string]string `json:"thinkingLevelMap,omitempty"`
 
 	// OpenAIAuthMethod is the hub's openAI.authMethod. Nil leaves the agent's
 	// method alone, as every other field here does; a non-empty one writes it, and

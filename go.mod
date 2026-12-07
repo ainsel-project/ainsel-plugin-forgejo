@@ -13,8 +13,8 @@ go 1.26.0
 toolchain go1.26.11
 
 require (
-	github.com/mark3labs/mcp-go v1.6.0
-	modernc.org/sqlite v1.63.0
+	github.com/mark3labs/mcp-go v1.7.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (

@@ -22,15 +22,15 @@ export function SettingsNav({
   setCurrentRole: (role: RoleKey) => void;
 }) {
   return (
+    // Rail: the stack runs the nav; each item is a `cluster between` run. The buttons keep
+    // their inline full-width reset and padding because a nav item is a control, not a card.
     <nav
       aria-label="Settings sections"
+      className="stack gap-xs"
       style={{
         flex: "0 0 220px",
         maxWidth: "100%",
         boxSizing: "border-box",
-        display: "flex",
-        flexDirection: "column",
-        gap: 2,
       }}
     >
       <span style={sectionLabel}>Agent roles</span>
@@ -46,12 +46,8 @@ export function SettingsNav({
               setPane("role");
               setCurrentRole(r.key);
             }}
-            className={`forgejo-settings-nav-item${on ? " forgejo-settings-nav-item-on" : ""}`}
+            className={`forgejo-settings-nav-item cluster between gap-sm${on ? " forgejo-settings-nav-item-on" : ""}`}
             style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 8,
               width: "100%",
               padding: "8px 10px",
               border: 0,
@@ -101,12 +97,8 @@ export function SettingsNav({
         type="button"
         aria-current={pane === "instances" ? "true" : undefined}
         onClick={() => setPane("instances")}
-        className={`forgejo-settings-nav-item${pane === "instances" ? " forgejo-settings-nav-item-on" : ""}`}
+        className={`forgejo-settings-nav-item cluster between gap-sm${pane === "instances" ? " forgejo-settings-nav-item-on" : ""}`}
         style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
           width: "100%",
           padding: "8px 10px",
           border: 0,
@@ -140,10 +132,8 @@ export function SettingsNav({
         type="button"
         aria-current={pane === "resources" ? "true" : undefined}
         onClick={() => setPane("resources")}
-        className={`forgejo-settings-nav-item${pane === "resources" ? " forgejo-settings-nav-item-on" : ""}`}
+        className={`forgejo-settings-nav-item cluster gap-sm${pane === "resources" ? " forgejo-settings-nav-item-on" : ""}`}
         style={{
-          display: "flex",
-          alignItems: "center",
           width: "100%",
           padding: "8px 10px",
           border: 0,

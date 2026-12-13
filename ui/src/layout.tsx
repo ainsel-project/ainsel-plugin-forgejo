@@ -1,15 +1,20 @@
-// The shared field and content layouts. The bundle ships no stylesheet, so the rules live here
-// as one scoped block next to the components that emit them — the same shape the Settings page's
-// scoped `<style>` block uses. The classes are plugin-neutral (`ainsel-*`, no `forgejo` in any
-// exported name or class) so this file can move into the plugin SDK verbatim and the GitHub,
-// memory and template plugins adopt it by bumping.
+// The shared field and content layouts — the fixed-column exception, not the layout
+// baseline. The baseline is the console's own layout classes (stack, cluster, card-grid,
+// measure, and their gap and alignment modifiers, listed in docs/writing-a-plugin.md):
+// every plain run of blocks in ui/src carries one of them, and an inline `style` is left
+// only where it says in a comment why no class fits — a weighted flex split `grow` cannot
+// express, chart geometry, a dot, a scroll wrapper. The classes here are plugin-neutral
+// (`ainsel-*`, no `forgejo` in any exported name or class) and scoped as one `<style>`
+// block, the same shape the Settings page's block uses.
 //
-// The problem this replaces was an auto-fit `minmax(Npx, 1fr)` grid written out at five
-// sites: the column count then followed the viewport and which optional fields happened to
-// render, so a row's labels, controls and hints shared no baseline and the whole grid reflowed
-// when an optional field appeared or disappeared. Columns now follow the grid's own container
-// width through a fixed mapping — a hole in the last row when a conditional field is absent is
-// the intended trade for a row that never moves.
+// What this file still owns is the grid whose columns must not move. The console's
+// card-grid fills by minimum width, so a track count follows the content; that was already
+// the wrong answer here when the grid was an auto-fit `minmax(Npx, 1fr)` written out at
+// five sites — a control changing columns when an optional field appeared lost the admin's
+// place. Columns now follow the grid's own container width through a fixed mapping; a hole
+// in the last row when a conditional field is absent is the intended trade for a row that
+// never moves. Only that fixed-column mapping is a candidate to move into the plugin SDK —
+// general layout belongs to the console's classes, not to a second layer per plugin.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 

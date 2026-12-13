@@ -116,6 +116,8 @@ function columnsFor(
       header: "Agents",
       cell: (install: Install) => {
         const count = deriveResults(install).agent ?? 0;
+        // Dot meter: a fixed row of role dots that must never wrap, so this run keeps its
+        // own inline flex (its gap is the console's smallest, gap-xs).
         return (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", whiteSpace: "nowrap" }}>
             {ROLES.map((role) => (
@@ -405,7 +407,7 @@ export function Installs({
           admin does on the page, and it is shown only where there is a row to act beside — the
           empty state has its own button in the panel. */}
       <div className="cluster gap-sm between">
-        <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--ink-2)", maxWidth: "40rem" }}>
+        <p className="text-sm text-muted flush" style={{ maxWidth: "40rem" }}>
           Connect a Forgejo organization. The plugin creates the bot accounts, webhook, agents and triggers for you.
         </p>
         {installs.length > 0 && (
@@ -425,12 +427,9 @@ export function Installs({
         </p>
 
         {installs.length === 0 ? (
-          <div
-            className="forgejo-no-installs"
-            style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "0.75rem" }}
-          >
-            <p style={{ margin: 0 }}>No installs configured yet.</p>
-            <Button variant="primary" onClick={onNewInstall} className="forgejo-new-install-btn">
+          <div className="forgejo-no-installs stack gap-sm">
+            <p className="flush">No installs configured yet.</p>
+            <Button variant="primary" onClick={onNewInstall} className="forgejo-new-install-btn self-start">
               New install
             </Button>
           </div>
@@ -447,10 +446,7 @@ export function Installs({
             </div>
 
             {removing && (
-              <div
-                className="forgejo-remove-dialog"
-                style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginTop: "1rem" }}
-              >
+              <div className="forgejo-remove-dialog stack gap-sm" style={{ marginTop: "1rem" }}>
                 <Notice variant="warn">Are you sure you want to remove install "{removing}"?</Notice>
                 <Field
                   htmlFor="installs-remove-token"

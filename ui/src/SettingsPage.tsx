@@ -121,7 +121,8 @@ export function SettingsPage() {
       }
     >
       <style>{pageStyles}</style>
-      <p style={{ margin: 0, fontSize: 14, color: "var(--ink-2)", maxWidth: 640 }}>
+      {/* Line length is the paragraph's own (a page intro reads short); the tone is the console's. */}
+      <p className="text-sm text-muted flush" style={{ maxWidth: 640 }}>
         Role defaults for every Forgejo install. Saved changes are pushed to the agents and personas on the next
         reconcile.
       </p>
@@ -142,7 +143,9 @@ export function SettingsPage() {
           setCurrentRole={setCurrentRole}
         />
 
-        <div style={{ flex: "999 1 560px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+        {/* Weighted pane: `grow` carries no weight, so the flex basis stays inline; the
+            vertical run of panes is the console's stack. */}
+        <div className="stack" style={{ flex: "999 1 560px", minWidth: 0 }}>
           {pane === "role" ? (
             <RoleCards
               roleKey={currentRole}

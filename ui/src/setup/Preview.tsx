@@ -139,6 +139,7 @@ export function Preview({ plan, applying = false, onApply, onBack, agentLabel }:
         </Notice>
       ))}
 
+      {/* Table scroll wrapper: a horizontal scroll container is bespoke geometry. */}
       <div style={{ overflowX: "auto" }}>
         <RegisterTable
           rows={rows}

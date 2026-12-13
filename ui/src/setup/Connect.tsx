@@ -159,10 +159,8 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
       <style>{"@keyframes forgejo-setup-pulse{0%,100%{opacity:1}50%{opacity:.35}}"}</style>
       <div
         role="status"
+        className="cluster gap-sm"
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.75rem",
           padding: "1rem",
           borderRadius: "var(--radius, 8px)",
           border: "1px solid color-mix(in srgb, var(--signal) 35%, transparent)",
@@ -195,14 +193,13 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
       {/* The checklist is what the admin does, in order. Forgejo offers its test-delivery button on
           repository hooks only (V10), so the one step the admin takes for an organization webhook
           is a real event. */}
+      {/* List reset stays inline; the checklist steps run in the console's stack. */}
       <ol
+        className="stack gap-sm"
         style={{
           margin: 0,
           padding: 0,
           listStyle: "none",
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.625rem",
           fontSize: "0.875rem",
         }}
       >
@@ -230,12 +227,12 @@ export function Connect({ install, onDone, onBack }: ConnectProps) {
         </li>
       </ol>
 
-      <div className="forgejo-hint text-sm text-soft">
+      <div className="forgejo-hint text-sm text-soft stack gap-xs">
         <p style={{ margin: 0 }}>
           You can finish now. The install is complete. It is marked verified when the first event arrives, and you can
           come back here from the installs list.
         </p>
-        <p style={{ margin: "0.5rem 0 0" }}>
+        <p style={{ margin: 0 }}>
           <a className="text-link" href={hookUrl} target="_blank" rel="noopener noreferrer">
             Open the webhook settings
           </a>{" "}

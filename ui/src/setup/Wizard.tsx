@@ -98,17 +98,17 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
       </p>
 
       <div className="cluster gap-lg top">
+        {/* List reset stays inline; the rail keeps its own cap so the stepper never grows
+            past a readable width, so the basis stays inline; items run in the stack. */}
         <ol
           aria-label="Setup steps"
+          className="stack gap-xs"
           style={{
             listStyle: "none",
             margin: 0,
             padding: 0,
             flex: "1 1 200px",
             maxWidth: "16rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.25rem",
           }}
         >
           {WIZARD_STEPS.map((s, index) => {
@@ -122,14 +122,11 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
               <li key={s.step}>
                 <button
                   type="button"
-                  className="forgejo-wizard-step"
+                  className="forgejo-wizard-step cluster top gap-sm"
                   disabled={!reachable}
                   aria-current={isCurrent ? "step" : undefined}
                   onClick={() => onPick?.(s.step)}
                   style={{
-                    display: "flex",
-                    gap: "0.75rem",
-                    alignItems: "flex-start",
                     width: "100%",
                     padding: "0.625rem 0.75rem",
                     border: 0,
@@ -173,7 +170,10 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
           })}
         </ol>
 
-        <div style={{ flex: "999 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+        {/* Weighted pane: the step content takes nearly all the width beside the stepper,
+            so the basis stays inline; the vertical run is the console's stack. Bare stack is the
+            console's default 16px gap, which is 4px tighter than the 1.25rem this run carried. */}
+        <div className="stack" style={{ flex: "999 1 480px", minWidth: 0 }}>
           <div className="stack gap-xs">
             <h4 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 600 }}>{info.title}</h4>
             <p style={{ margin: 0, fontSize: "0.8125rem", color: "var(--ink-2)", maxWidth: "40rem" }}>{info.desc}</p>
@@ -191,13 +191,8 @@ export function WizardPanel({ step, title, completed, onPick, onCancel, children
 export function StepFooter({ onBack, children }: { onBack?: () => void; children?: ReactNode }) {
   return (
     <div
-      className="forgejo-buttons"
+      className="forgejo-buttons cluster between gap-sm"
       style={{
-        display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: "0.5rem",
         paddingTop: "1rem",
         borderTop: "1px solid var(--rule-soft)",
       }}

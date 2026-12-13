@@ -32,6 +32,8 @@ interface InstanceProps {
 // serves the plugin's pages under its own mount, so this is a plain link rather
 // than a route the wizard owns.
 function SettingsLink() {
+  // Deliberately inherits the sentence's colour: it is a route inside prose, not a
+  // stand-alone link, so `text-link`'s signal colour would shout.
   return (
     <a className="forgejo-settings-link" href="settings" style={{ color: "inherit", textDecoration: "underline" }}>
       Settings → Forgejo instances

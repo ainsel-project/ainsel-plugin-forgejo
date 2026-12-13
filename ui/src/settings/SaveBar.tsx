@@ -21,24 +21,22 @@ export function SaveBar({
     <>
       {batchError && <Notice variant="err">{batchError}</Notice>}
       {pendingCount > 0 && (
+        // The bar is a `cluster between` run; only its stickiness is inline — no console class
+        // raises an element above the page bottom.
         <div
           role="region"
           aria-label="Unsaved changes"
+          className="cluster between gap-sm"
           style={{
             position: "sticky",
             bottom: 16,
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
             padding: "12px 16px",
             background: "var(--paper-2)",
             border: "1px solid var(--rule-soft)",
             borderRadius: "var(--radius)",
           }}
         >
-          <span style={{ fontSize: 14, color: "var(--ink)" }}>
+          <span>
             <b className="text-strong">{`${pendingCount} unsaved ${pendingCount === 1 ? "change" : "changes"}`}</b> ·
             saved changes reach the agents on the next reconcile
           </span>

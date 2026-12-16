@@ -130,11 +130,6 @@ func (h *hubServer) calls(method, path string) []hubRequest {
 
 // writePage answers with one page of the list envelope, for a route whose answer changes
 // with how often it has been asked.
-func writePage(w http.ResponseWriter, items string, totalPages int) {
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(pageOf(items, totalPages)))
-}
-
 // pageOf is one page of the envelope every paginated hub list answers with, so a test
 // writes a list without repeating the envelope's fields.
 func pageOf(items string, totalPages int) string {
@@ -1124,10 +1119,3 @@ func TestCallWithoutCredentialOrBackgroundFails(t *testing.T) {
 		t.Errorf("hub was called %d times, want no call at all", len(h.seen))
 	}
 }
-
-// -- images -----------------------------------------------------------------------
-
-// imageRoutes answers the three calls that make a role image: create it, discover its
-// tools, and state which of them the role may use.
-const imageCreated = `{"id":"img-1","displayName":"forgejo-developer-apps","imageURL":"registry/developer:1"}`
-

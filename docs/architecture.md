@@ -1,126 +1,87 @@
 # Architecture
 
-Two halves live in one binary. The **read half** answers "what did AInsel do on
-Forgejo" — it asks the hub about runs and builds links back to the forge. The
-**write half** is the setup engine — it creates and maintains the trio and
-everything they need, in both Forgejo and AInsel.
+One half lives in the binary: the **read path**. It answers "what did AInsel do
+on Forgejo" — it asks the hub about the runs of the agents in the observed
+groups and builds links back to the forge. There is no write half: the plugin
+creates nothing in AInsel or Forgejo and maintains nothing.
 
 ```mermaid
 flowchart LR
-  F[Forgejo<br/>organisation] -->|webhook| C[Connector<br/>forgejo-&lt;slug&gt;]
-  C -->|HMAC-checked delivery| H[AInsel hub]
-  H -->|trigger match| A1[refiner agent]
-  H -->|trigger match| A2[developer agent]
-  H -->|trigger match| A3[reviewer agent]
-  A1 -->|forge MCP| F
-  A2 -->|forge MCP| F
-  A3 -->|forge MCP| F
-  A1 -->|plugin MCP: list_work, get_work_item| P[Forgejo plugin]
-  P -->|reads runs, cost, invocations| H
-  P -->|creates &amp; reconciles agents, images,<br/>personas, connector, triggers| H
-  P -->|bots, teams, org webhook| F
-  P -->|installs + settings| S[(SQLite<br/>/data)]
+  F[Forgejo<br/>organisation] -->|webhook| C[Connector<br/>hand-made in AInsel]
+  C -->|delivery| H[AInsel hub]
+  H -->|trigger match| A[refiner / developer / reviewer<br/>agents, hand-made]
+  A -->|forge MCP| F
+  A -->|plugin MCP| P[Forgejo plugin<br/>observation only]
+  P -->|observed groups| S[(SQLite<br/>/data)]
+  P -->|reads agents, runs, cost<br/>as the caller| H
 ```
 
 ## The read path
 
-A run's subject — the issue or pull request it was about — is what makes the work
-view a work view. It comes from the webhook event that triggered the run, and the
-plugin reads it from the hub's invocation record. Nothing in the plugin stores run
-data: every read goes to the hub, as the caller, so what a caller sees is what that
-caller's credential lets the hub show.
+Which agents count comes from the **observed groups**: the list of AInsel group
+names kept in the plugin's store and edited on the Settings page or with
+`observe_update`. The list is read on every request, so a change applies at
+once. For each request the plugin:
+
+1. reads the hub's **agent list as the caller** — the hub hands back only the
+   agents of the groups the caller may read, so a group the caller cannot read
+   contributes no agents and its runs are simply absent rather than a failed
+   page;
+2. filters that list by the observed group **names**;
+3. asks the hub for each remaining agent's **runs** since the window, with the
+   token metrics where the answer shows cost;
+4. reads each run's **subject** — the issue or pull request it was about — from
+   the webhook event behind it, caching it in `event_subjects` so an event is
+   fetched at most once;
+5. reads the **role** off the agent's display-name suffix (`-refiner`,
+   `-developer`, `-reviewer`); an agent without such a suffix keeps its runs
+   with an empty role;
+6. dedupes by invocation id, groups the runs into threads, and builds every
+   link from the one `FORGEJO_BASE_URL`.
+
+Nothing in the plugin stores run data. Every hub read is made **as the caller**,
+so what a caller sees is what that caller's credential lets the hub show, and a
+request with no credential is refused rather than answered from the plugin's own
+identity.
 
 The work view's grouping rules (which pull request belongs to which issue, what
 counts as needing attention) are documented in [Work View](work-view).
 
-Links back to Forgejo are built from the address the *install* was created against,
-not from a single global setting: two installs on two forges produce links to two
-forges.
+## What the plugin does not do
 
-## The write path
-
-The wizard is the only writer of an install's resources, and it writes as the
-plugin's own identity. That matters because every AInsel resource it creates is
-stamped `managedBy: plugin-forgejo` at birth: the hub then refuses console writes
-of them with 409, and admits only the named manager. One owner, one path in.
-
-Two gaps the hub leaves today, both honest ones:
-
-- **Triggers carry no stamp.** The six event triggers and the patrol cron trigger
-  stay console-editable even though their connector is not. Deleting one leaves an
-  install quietly incomplete — change triggers through the wizard.
-- **The stamp is set at birth only.** Nothing can move `managedBy`, so installs
-  created before stamping shipped stay console-managed until they are removed and
-  re-created.
-
-## What an install is
-
-An install is keyed by its slug and holds the ids of everything the wizard created:
-the three bot logins, the MCP server row, the connector, the images, personas and
-agents, the exclude label, the three tool sets, when the webhook was last verified,
-and which event families have arrived. The triggers are the exception — they are
-recognised by their slug-derived names rather than stored. **The row holds no
-secret.**
-
-Every name is derived, so two installs cannot collide, and so an operator can read a
-name and know who made it:
-
-| Where | Name | |
-|---|---|---|
-| Forgejo | `<role>-<slug>` | the role's bot account |
-| Forgejo | `ainsel-<role>-<slug>` | the bot's team |
-| AInsel | `forgejo-mcp-<slug>` | the forge MCP server row |
-| AInsel | `forgejo-<role>-<slug>` | the role's image, persona and agent (three resources, one name, three kinds) |
-| AInsel | `forgejo-<slug>` | the connector |
-| AInsel | `forgejo-<role>-<what>-<slug>` | the six event triggers, and `forgejo-developer-pr-patrol-<slug>` |
-
-The full table, with what each resource carries, is in
-[Setup Wizard](setup#what-one-install-creates).
+It does not create agents, bot accounts, teams, images, personas, connectors,
+MCP rows or triggers; it does not write to Forgejo; it does not reconcile
+anything — there is no loop and no background identity to grant. The agents it
+shows are hand-made in AInsel: one group per Forgejo organisation, a connector
+with the organisation's webhook, one refiner, developer and reviewer per
+repository, names ending in the role. See
+[How the agents are set up](overview#how-the-agents-are-set-up-now).
 
 ## State on disk
 
 The pod runs with a read-only root filesystem; `/data` is the one place it may
-write, and it is a SQLite database with two stores on it:
+write, and it is a SQLite database with two things on it:
 
-- **the install store** — one row per install, as above;
-- **the settings store** — the per-role fields the admin owns (persona text, skill
-  text, provider, model, keys, the forge MCP row) and the list of Forgejo
-  instances an install may be created against.
+- **the observed groups** (`observed_groups`) — the list an admin sets in the
+  console or with `observe_update`;
+- **the event-subject cache** (`event_subjects`) — webhook events already read,
+  so a run's subject costs one hub read.
 
-The volume is what keeps installs across a restart: lose it and the plugin no
-longer knows which resources are its own — which is when the orphan sweep exists.
-
-## Reconciling
-
-The plugin owns what it created, so it re-applies it: a pass reads the managed
-resources back, computes the state the settings say they should be in, and writes
-the difference. It is **triggered, never scheduled** — once at start, on every
-settings save, and on the Settings page's **Check now**. There is no timer.
-
-A pass only compares strings, so **Check now** asks the hub a second question after it:
-whether each (provider, model) pair the roles name can actually serve a request. That
-one is on demand only — a loop pinging a third-party API every ten minutes adds cost and
-flake for a failure no pass can write away. See [Setup → Check now](setup#check-now).
-
-A pass corrects the tool grant on each agent, each agent's image and persona, the
-six event triggers, the patrol trigger and the event coverage, and logs each
-correction against the install. An install whose group the plugin can no longer act
-for is skipped and logged. The pass only ever writes to the resource ids on that
-install's own row.
-
-One field is deliberately left alone: a **working-hours window** belongs to whoever
-wrote it last, the wizard or the console, and a pass that rewrote it would be a pass
-that overwrote one of them.
-
-Because the coverage figures come from this loop, what the wizard and the work view
-show can lag a real delivery by up to one pass.
+The provisioning-era `installs` table is dropped when the store opens — a store
+from an older version starts cleanly, cache and groups intact. Lose the volume
+and the plugin forgets the group list (set it again) and re-reads its events;
+nothing else is lost.
 
 ## The manifest
 
-`ainsel-plugin.json` is the contract with the hub: the UI entry and its four pages
-and two slots, the API base path, the MCP path and each tool's audience, the skill
-the plugin serves, the 15 permissions, and the plugin API level (`pluginApi: 1.1`).
-The binary checks at start that the paths the manifest declares are the paths the
-server actually mounts, and refuses to start if they are not — a rename that moved
-one and not the other would otherwise leave a plugin that starts Ready and answers
-nothing.
+`ainsel-plugin.json` is the contract with the hub: the UI entry and its three
+pages (`/now`, `/work`, `/settings`) and two slots, the API base path, the MCP
+path and each tool's audience, the three permissions, and the plugin API level
+(`pluginApi: 1.1`). The binary checks at start that the paths the manifest
+declares are the paths the server actually mounts, and refuses to start if they
+are not — a rename that moved one and not the other would otherwise leave a
+plugin that starts Ready and answers nothing.
+
+The same manifest is checked from the other side: `internal/api/routes.go`
+`Routes()` is the single source of the API's routes, and a parity test fails
+when a route has no MCP tool. Every API route has an MCP tool.

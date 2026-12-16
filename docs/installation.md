@@ -7,17 +7,13 @@ digest, and the signature says who built it.
 ## Requirements
 
 - **An AInsel platform** with the hub reachable from the namespace plugins are
-  installed into. The plugin talks to the hub for every read and every write of a
-  managed resource.
-- **A Forgejo instance** and a **site-admin personal access token** for it. The
-  wizard creates three bot accounts, three teams and the organisation's webhook
-  with that token, uses it once, and keeps nothing of it.
-- **A deployed Forgejo MCP server** for the agents to act on the forge with. The
-  plugin does not implement it: the implementation an install expects is the
-  upstream [`agentic-forges/forgejo-mcp`](https://git.b4mad.industries/agentic-forges/forgejo-mcp),
-  which you deploy yourself and point the install at. See
-  [MCP Tools](mcp-tools).
-- **Egress to Forgejo** from the plugin pod. The chart's NetworkPolicy is
+  installed into. Every read the plugin makes goes to the hub, as the caller.
+- **The hand-made agents** the plugin will show — one group per Forgejo
+  organisation, a connector with the organisation's webhook, one refiner,
+  developer and reviewer per repository, names ending in the role. The plugin
+  creates none of them; see [How the agents are set up](overview#how-the-agents-are-set-up-now).
+- **A Forgejo address** for `forgejo.baseURL` — every link is built from it.
+- **Egress to the hub** from the plugin pod. The chart's NetworkPolicy is
   ingress-only and AInsel restricts no egress, so this works by default; a cluster
   with default-deny egress needs a rule for it.
 
@@ -47,13 +43,12 @@ helm install forgejo oci://ghcr.io/ainsel-project/charts/forgejo \
   --version 0.4.0 \
   --set image.repository=ghcr.io/ainsel-project/ainsel-plugin-forgejo \
   --set image.digest=sha256:… \
-  --set forgejo.baseURL=https://forgejo.example.com \
-  --set plugin.groupAccess[0]=<group-id>
+  --set forgejo.baseURL=https://forgejo.example.com
 ```
 <!-- x-release-please-end -->
 
-The chart renders four things: the Deployment and its Service, the PVC the install
-store lives on, a NetworkPolicy admitting only AInsel's own pods, and the
+The chart renders four things: the Deployment and its Service, the PVC the store
+lives on, a NetworkPolicy admitting only AInsel's own pods, and the
 `ainsel.dev/v1alpha1` Plugin resource that registers the plugin with the hub
 (turn it off with `plugin.create: false` when that CR is managed elsewhere).
 
@@ -82,26 +77,22 @@ an image built from any other ref does not satisfy it.
 
 For a development build with no signature, set `plugins.requireSignature: false`.
 
-## Permissions and group access
+## Permissions
 
-Two grants decide what the plugin may do, and they are not the same thing.
+The manifest declares three, all reads: `invocations:read` (the runs),
+`observability:read` (the token metrics behind cost) and `agents:read` (the
+agent list the observed groups filter). An admin approves them, or the chart
+pre-approves them with `plugin.approvedPermissions`.
 
-**Permissions** are the 15 the manifest declares — agents, agent images, personas,
-connectors, MCP servers and triggers, read and write, plus read access to
-invocations and observability, and `llm:check` for the reachability question
-[Check now](setup#check-now) asks the hub. An admin approves them, or the chart pre-approves
-them with `plugin.approvedPermissions`.
+There is no group grant and no background identity: the plugin has no loop and
+writes nothing, and every read — including the observed-groups list itself — is
+made **as the signed-in caller**. See [Credentials and Access](credentials).
 
-**Group access** is different: it is the plugin's *background* identity, used when
-no user is behind the call — the re-apply loop, the reconcile pass. It may act only
-for the groups an admin names, in `plugin.groupAccess`, in the console under
-**Plugins → Forgejo → Group Access**, or with `set_plugin_group_access`. Every
-install's group has to be in that list, or the wizard refuses the group on its
-first screen.
+## After installing
 
-Signed-in reads are unaffected by both: the work view and the wizard always act as
-the caller, and answer with what that caller's credential lets the hub show. See
-[Credentials and Access](credentials).
+Add the groups the agents live in, on the plugin's **Settings** page (admin
+only) or with `observe_update` over MCP. Until then the plugin observes nothing
+and the work view says so. See [Quick Start](quickstart).
 
 ## Upgrading
 
@@ -111,31 +102,17 @@ the hub shows and what the plugin's API and MCP endpoint report, and release
 tooling keeps it, the image tag and the chart version in step — see
 [Publishing a Release](release).
 
-Settings the admin edited win over the shipped defaults; untouched ones follow the
-plugin. The Settings screen shows what a new version ships for a field you have not
-touched before you decide — see [Setup Wizard](setup).
+The observed-groups list and the event-subject cache live on the persistent
+volume and survive the upgrade; a store from the provisioning era's `installs`
+table is dropped at start, cleanly.
 
 ## Uninstalling
 
-**Remove every install first.** Each install's AInsel resources are stamped
-`managedBy: plugin-forgejo`, which means the console cannot delete them — only the
-wizard can, because only the named manager may write them. So:
-
-1. **Setup → Remove** for every install. With a Forgejo admin token this also
-   deletes the organisation's webhook, the three teams and the three bot users —
-   which revokes their tokens. Without one you are handed a checklist of what is
-   left, and the install row is kept until nothing is.
-2. Delete the `forgejo-mcp-<slug>` registry rows in the console — removal leaves
-   those in AInsel today.
-3. Remove the `Plugin` resource (and the chart with it). That takes the
-   `plugin-forgejo` MCP server row and the `forgejo-forgejo` skill row with it, both
-   of which the hub maintains.
-
-A half-removed install is exactly the half-edit the stamp exists to prevent, which
-is why the order matters. If a row was lost anyway — a wiped database, the
-fresh-start cutover — the wizard's **Clean up leftovers** sweep finds what the
-naming convention still identifies and deletes exactly that. See
-[Setup Wizard](setup).
+Remove the `Plugin` resource (and the chart with it). That takes the
+`plugin-forgejo` MCP server row with it, which the hub maintains. The plugin
+created nothing else to remove: the agents, their connector and the webhook
+were hand-made and stay yours. The PVC's data — the group list and the subject
+cache — goes with the chart unless you keep the volume.
 
 ## Development installs
 

@@ -37,9 +37,11 @@ type Fake struct {
 
 	// Personas, Agents, Connectors and MCPServers are what the matching List
 	// returns; Images is what ListAgentImages returns, with the display name in
-	// Name the way the real list's answer puts it.
+	// Name the way the real list's answer puts it. Groups is what ListGroups
+	// returns — the observed-groups write validates against it.
 	Personas   []Ref
 	Agents     []Ref
+	Groups     []Ref
 	Images     []Ref
 	Connectors []Ref
 	MCPServers []MCPServer
@@ -340,6 +342,15 @@ func (f *Fake) ListAgents(ctx context.Context) ([]Ref, error) {
 	defer f.mu.Unlock()
 	f.record("ListAgents")
 	return refsOf(f.Agents), nil
+}
+
+// ListGroups answers with the seeded group list — the groups the caller may see, the
+// same shape the real client decodes from the hub's one-array answer.
+func (f *Fake) ListGroups(_ context.Context) ([]Ref, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("ListGroups")
+	return refsOf(f.Groups), nil
 }
 
 func (f *Fake) CreateAgent(ctx context.Context, spec AgentSpec) (Ref, error) {

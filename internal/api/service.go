@@ -159,6 +159,13 @@ func (s *WorkService) observedGroups(ctx context.Context) ([]string, error) {
 	return s.groups.ObservedGroups(ctx)
 }
 
+// Reason is the empty-answer reason the work and live answers carry, read the way
+// their routes read it: empty whenever there is something to show. It is exported
+// because the MCP tool that mirrors GET /api/now answers with the same reason.
+func (s *WorkService) Reason(ctx context.Context) string {
+	return s.emptyReason(ctx)
+}
+
 // emptyReason is the reason an empty work or live answer carries: the one moment an empty
 // answer is not about a quiet month but about nothing being observed yet. An observed
 // group with no runs is still an empty answer with no reason.
@@ -174,13 +181,14 @@ func (s *WorkService) emptyReason(ctx context.Context) string {
 // AInsel calls work in progress. A run whose event has left the hub carries no subject and so
 // no URL: the run is still happening, and the honest answer is that nothing says where.
 func (s *WorkService) Now(ctx context.Context) ([]NowRun, error) {
-	return s.activeSince(ctx, time.Time{})
+	return s.NowSince(ctx, time.Time{})
 }
 
-// activeSince is Now read over a window the caller names: the same runs, the same pages,
+// NowSince is Now read over a window the caller names: the same runs, the same pages,
 // measured back from now to the moment the caller asked for. The zero moment is the default
-// window, the same one Work answers with.
-func (s *WorkService) activeSince(ctx context.Context, since time.Time) ([]NowRun, error) {
+// window, the same one Work answers with. It is exported because the MCP tools read the same
+// window the /api/now route reads, through the same method.
+func (s *WorkService) NowSince(ctx context.Context, since time.Time) ([]NowRun, error) {
 	if since.IsZero() {
 		since = s.now().Add(-defaultWorkWindow)
 	}

@@ -51,6 +51,11 @@
     "audience": {
       "list_work": "both",
       "get_work_item": "both",
+      "list_now": "both",
+      "get_agent_work": "both",
+      "get_invocation_work": "both",
+      "observe_get": "both",
+      "observe_update": "operator",
       "setup_options": "operator",
       "setup_plan": "operator",
       "setup_apply": "operator",

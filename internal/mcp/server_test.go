@@ -172,7 +172,7 @@ func initParams() map[string]any {
 // background call, and a tool set that only appeared for a caller would look to the
 // hub like a plugin with no tools at all.
 func TestMCPEndpoint(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	url := srv.URL
 
@@ -219,7 +219,7 @@ func TestMCPEndpoint(t *testing.T) {
 				t.Errorf("tool %q: description names a qualified tool name: %q", tool.Name, tool.Description)
 			}
 		}
-		want := []string{"list_work", "get_work_item", "setup_options", "setup_plan", "setup_apply", "setup_orphans_plan", "setup_orphans_remove", "settings_get", "settings_update", "settings_reconcile", "instances_get", "instances_update"}
+		want := []string{"list_work", "get_work_item", "list_now", "get_agent_work", "get_invocation_work", "observe_get", "observe_update", "setup_options", "setup_plan", "setup_apply", "setup_orphans_plan", "setup_orphans_remove", "settings_get", "settings_update", "settings_reconcile", "instances_get", "instances_update"}
 		if !sameNames(names, want) {
 			t.Errorf("tools = %v, want %v", names, want)
 		}
@@ -243,7 +243,7 @@ func callerHeader(t *testing.T, body string) http.Header {
 // cannot read is treated the same way — the call is not failed over a header the
 // hub wrote.
 func TestMCPEndpointCallerRequest(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	url := srv.URL
 
@@ -451,6 +451,19 @@ func serviceOver(t *testing.T, client hub.Client) *api.WorkService {
 	return api.NewWorkService(client, testStore(t), testBase, staticGroups{"g-1"})
 }
 
+// testObserveService is the observed-groups service the observe tools are mounted
+// over: a real store holding nothing, a hub that lists the fixture's group, so a
+// test that writes a group finds the hub knows it.
+func testObserveService(t *testing.T) *api.ObserveService {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return api.NewObserveService(&hub.Fake{Groups: []hub.Ref{{ID: "g-1", Name: "g-1"}}}, st, st)
+}
+
 // callerRequest is the header a hub-proxied tool call arrives with: the credential the hub
 // minted for the caller behind it, and the invocation the call belongs to.
 func callerRequest() http.Header {
@@ -512,7 +525,7 @@ func callToolOK(t *testing.T, url, name string, args map[string]any) string {
 func served(t *testing.T) string {
 	t.Helper()
 
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
@@ -582,7 +595,7 @@ func (l workList) found(repo string, number int) *listedItem {
 // gets back is every tool the plugin has — the hub is the one that filters by audience.
 func TestMCPToolsListedWithoutACaller(t *testing.T) {
 	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
-	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	var listed struct {
@@ -604,18 +617,20 @@ func TestMCPToolsListedWithoutACaller(t *testing.T) {
 	}
 	callResult(t, srv.URL, 2, "tools/list", map[string]any{}, &listed)
 
-	if len(listed.Tools) != 12 {
-		t.Fatalf("tools = %d, want 12: %+v", len(listed.Tools), listed.Tools)
+	if len(listed.Tools) != 17 {
+		t.Fatalf("tools = %d, want 17: %+v", len(listed.Tools), listed.Tools)
 	}
 	for _, tool := range listed.Tools {
-		// apply and the orphan remove are the tools that write; their hints are
-		// asserted where the destructive shape of them is the point.
+		// apply, the orphan remove and the observed-groups write are the tools that
+		// write; their hints are asserted where the shape of them is the point.
 		if tool.Name == "setup_apply" || tool.Name == "setup_orphans_remove" {
 			continue
 		}
 		// The settings writes change state and reconcile it onto hub resources, but
-		// delete nothing of their own: not read-only, not destructive.
-		if tool.Name == "settings_update" || tool.Name == "settings_reconcile" || tool.Name == "instances_update" {
+		// delete nothing of their own: not read-only, not destructive. observe_update
+		// replaces the observed-groups list whole: a state write, and not one that
+		// deletes anything of its own.
+		if tool.Name == "settings_update" || tool.Name == "settings_reconcile" || tool.Name == "instances_update" || tool.Name == "observe_update" {
 			if tool.Annotations.ReadOnlyHint == nil || *tool.Annotations.ReadOnlyHint {
 				t.Errorf("tool %q: readOnlyHint is not false", tool.Name)
 			}
@@ -931,7 +946,7 @@ func TestMCPGetWorkItemRefusesWhatItCannotLookUp(t *testing.T) {
 // identity, which sees every group the chart grants it.
 func TestMCPToolCallWithoutACredential(t *testing.T) {
 	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
-	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	for _, name := range []string{"list_work", "get_work_item"} {
@@ -955,7 +970,7 @@ func TestMCPToolCallWithoutACredential(t *testing.T) {
 // caller may see and no more.
 func TestMCPToolCallCarriesTheCallersCredential(t *testing.T) {
 	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
-	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
 	callToolOK(t, srv.URL, "list_work", map[string]any{"repo": appsRepo})
@@ -986,7 +1001,7 @@ func TestMCPToolFailureSaysWhatFailed(t *testing.T) {
 	for _, tool := range []string{"list_work", "get_work_item"} {
 		for _, tt := range tests {
 			t.Run(tool+"/"+tt.name, func(t *testing.T) {
-				srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, tt.client), testSetupService(t), testSettingsService(t)))
+				srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, tt.client), testObserveService(t), testSetupService(t), testSettingsService(t)))
 				t.Cleanup(srv.Close)
 
 				args := map[string]any{"repo": appsRepo}

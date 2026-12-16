@@ -185,16 +185,20 @@ func run() error {
 		}
 	}
 
-	// The work read path: the observed AInsel groups whose agents' runs it shows,
-	// and the one Forgejo every link is built from.
+	// The work read path: the observed AInsel groups whose agents' runs it shows —
+	// the plugin's own store, read on every request so a change applies at once,
+	// without a restart — and the one Forgejo every link is built from.
 	//
-	// groups is the static empty source Task 1 wires: the plugin observes nothing
-	// until the observed-groups store exists (Task 2 replaces this source with it).
-	// An empty list is not an error — the work and live answers come back empty
-	// with the reason NoGroupsObservedReason.
-	var groups api.GroupSource = staticGroups(nil)
-	workService := api.NewWorkService(hubClient, installStore, forgejoBaseURL, groups)
+	// An empty list is not an error: the plugin observes nothing until an admin
+	// sets groups (in the console or over MCP), and the work and live answers come
+	// back empty with the reason NoGroupsObservedReason.
+	workService := api.NewWorkService(hubClient, installStore, forgejoBaseURL, installStore)
 	workAPI := api.NewWork(workService)
+
+	// The observed-groups read and write: the store is the list's home, on both
+	// halves — what every work request reads and what an admin's PUT replaces.
+	observeService := api.NewObserveService(hubClient, installStore, installStore)
+	observeAPI := api.NewObserve(observeService)
 
 	// The setup service: the wizard's options, plan and apply, behind one code
 	// path the console's routes and the MCP operator tools both serve from.
@@ -214,7 +218,7 @@ func run() error {
 	// One settings service behind both transports, like the setup service.
 	settingsService := api.NewSettingsService(settingsStore, reconciler, installStore)
 	settingsAPI := settingsService.Handler(hubClient)
-	combinedAPI := api.NewAPI(workAPI, setupAPI, settingsAPI)
+	combinedAPI := api.NewAPI(workAPI, observeAPI, setupAPI, settingsAPI)
 
 	srv := &http.Server{
 		Addr:              ":" + port,
@@ -234,7 +238,7 @@ func run() error {
 			SkillText: func(ctx context.Context, path string) (string, error) {
 				return skill.Text(ctx, settingsStore, path)
 			},
-			MCP:     mcp.NewHandler(m.Version, workService, setupService, settingsService),
+			MCP:     mcp.NewHandler(m.Version, workService, observeService, setupService, settingsService),
 			Version: m.Version,
 			API:     combinedAPI,
 		}),
@@ -383,14 +387,4 @@ func llmProviderForKeyField(field string) string {
 		return setup.LLMProviderGoogle
 	}
 	return ""
-}
-
-// staticGroups is the placeholder api.GroupSource Task 1 wires: a fixed list of
-// observed AInsel group names. Task 2 replaces it with the plugin's own store;
-// until then it answers with whatever it was constructed with — nothing, for the
-// plugin as shipped by this task.
-type staticGroups []string
-
-func (g staticGroups) ObservedGroups(context.Context) ([]string, error) {
-	return g, nil
 }

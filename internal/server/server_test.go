@@ -347,7 +347,18 @@ func TestAPIRoutingByPrefix(t *testing.T) {
 		_, _ = w.Write([]byte(`{"settings":"ok"}`))
 	})
 
-	combinedAPI := api.NewAPI(workAPI, setupAPI, settingsAPI)
+	observeAPI := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/observe" {
+			t.Errorf("observe handler received non-observe request: %s", r.URL.Path)
+			http.Error(w, "observe handler should only handle /api/observe", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"observe":"ok"}`))
+	})
+
+	combinedAPI := api.NewAPI(workAPI, observeAPI, setupAPI, settingsAPI)
 	h := New(Config{
 		ManifestJSON: forgejo.ManifestJSON,
 		Version:      "0.1.0",
@@ -389,6 +400,12 @@ func TestAPIRoutingByPrefix(t *testing.T) {
 			path:       "/api/now",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"work":"ok"}`,
+		},
+		{
+			name:       "observe route goes to observe handler",
+			path:       "/api/observe",
+			wantStatus: http.StatusOK,
+			wantBody:   `{"observe":"ok"}`,
 		},
 	}
 

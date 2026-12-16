@@ -808,13 +808,15 @@ func TestCombinedAPIRoutesSettingsSubpaths(t *testing.T) {
 			*seen = append(*seen, name+":"+r.URL.Path)
 		})
 	}
-	var workSeen, setupSeen, settingsSeen []string
-	api := NewAPI(hit("work", &workSeen), hit("setup", &setupSeen), hit("settings", &settingsSeen))
+	var workSeen, observeSeen, setupSeen, settingsSeen []string
+	api := NewAPI(hit("work", &workSeen), hit("observe", &observeSeen), hit("setup", &setupSeen), hit("settings", &settingsSeen))
 
 	for _, req := range []struct{ method, path string }{
 		{http.MethodGet, "/api/settings"},
 		{http.MethodPut, "/api/settings"},
 		{http.MethodPost, "/api/settings/reconcile"},
+		{http.MethodGet, "/api/observe"},
+		{http.MethodPut, "/api/observe"},
 	} {
 		w := httptest.NewRecorder()
 		api.ServeHTTP(w, httptest.NewRequest(req.method, req.path, nil))

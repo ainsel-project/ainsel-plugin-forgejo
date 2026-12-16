@@ -156,6 +156,13 @@ type Client interface {
 
 	// PluginGroups returns the group ids the plugin has access to.
 	PluginGroups(ctx context.Context) ([]string, error)
+
+	// ListGroups returns the AInsel groups the caller may see, as the caller:
+	// the hub lists a group to any authenticated user, so this is the whole group
+	// list, not a filtered one. It is what the observed-groups write is validated
+	// against — a group the caller cannot see is a group the plugin refuses to
+	// observe on the caller's behalf.
+	ListGroups(ctx context.Context) ([]Ref, error)
 }
 
 // CronTriggerUpdate is one cron trigger write: the fields the caller means to move, with
@@ -229,9 +236,10 @@ type RunsQuery struct {
 	// read path names agents, not connectors.
 	Connectors []string
 
-	// Agents are the agents whose invocations to read — the hub's `agent=` filter, read
-	// once per agent rather than reading every agent's invocations and throwing most
-	// of them away; none → no runs.
+	// Agents are the agents whose invocations to read. The hub's invocation listing
+	// is read once, paginated to the end, and only the invocations of these agents
+	// are kept — an observation page names ~135 agents, and one listing read per
+	// agent was ~135 hub calls per page. None → no runs.
 	Agents []string
 
 	// Since is how far back to read.

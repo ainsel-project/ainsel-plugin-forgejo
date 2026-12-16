@@ -36,7 +36,7 @@ func NewWork(svc *WorkService) http.Handler {
 			if err != nil {
 				return nil, err
 			}
-			runs, err := svc.activeSince(ctx, since)
+			runs, err := svc.NowSince(ctx, since)
 			if err != nil {
 				return nil, err
 			}

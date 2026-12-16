@@ -270,6 +270,18 @@ func (c *HTTPClient) ListAgents(ctx context.Context) ([]Ref, error) {
 	return listAll[Ref](ctx, c, "/api/v1/agents", nil)
 }
 
+// ListGroups reads the hub's group list, as the caller. Unlike the other collections
+// here the group list is one JSON array rather than a paginated envelope — the hub
+// answers it whole — so it is one read, decoded straight into Refs: the name is the
+// half an observed-groups write is validated against.
+func (c *HTTPClient) ListGroups(ctx context.Context) ([]Ref, error) {
+	var refs []Ref
+	if err := c.get(ctx, "/api/v1/groups", nil, &refs); err != nil {
+		return nil, err
+	}
+	return refs, nil
+}
+
 func (c *HTTPClient) CreateAgent(ctx context.Context, spec AgentSpec) (Ref, error) {
 	req := agentCreateRequest{
 		Name:        spec.Name,
@@ -1154,12 +1166,14 @@ type invocationTask struct {
 // issue or pull request it was about, and — when the query asks for costs — the token metrics
 // for what it cost.
 //
-// Both halves of the scope are the caller's own rather than the hub's whole story. The
-// agent list is what makes it these agents' work: the hub is asked for each named agent's
-// invocations, so a page reads one filtered read per agent instead of every invocation the
-// hub holds, most of which it would throw away. A connector list, when one is named, keeps
-// only the runs whose event came from those connectors; naming none keeps every run of the
-// named agents. A query naming no agent names nothing to read and asks the hub nothing.
+// The scope is the caller's own rather than the hub's whole story: one invocation listing,
+// paginated to the end, is read once and keeps only the named agents' invocations. The old
+// shape — one filtered listing read per agent — cost one hub call per agent per page, which
+// on an observation page naming ~135 agents was ~135 calls; the listing answers every agent's
+// invocations in the window in a handful of pages either way. A connector list, when one is
+// named, keeps only the runs whose event came from those connectors; naming none keeps every
+// run of the named agents. A query naming no agent names nothing to read and asks the hub
+// nothing.
 //
 // The events behind the runs are read in parallel, and the cost metrics alongside them: one
 // page is 200 runs, and a page that waits for each read in turn is a page that takes as long
@@ -1173,22 +1187,33 @@ func (c *HTTPClient) Runs(ctx context.Context, q RunsQuery) ([]work.Run, error) 
 	if len(agents) == 0 {
 		return []work.Run{}, nil
 	}
+	wantedAgent := make(map[string]bool, len(agents))
+	for _, id := range agents {
+		wantedAgent[id] = true
+	}
 
-	invocations, err := c.invocationsForAgents(ctx, agents, q.Since)
+	invocations, err := c.invocationsSince(ctx, "", q.Since)
 	if err != nil {
 		return nil, err
 	}
 
-	// Keep this forge's runs, and collect the distinct events behind them: one event can
-	// start several runs — one trigger matching several agents, or the same event retried —
-	// and its payload is the same read every time, so it is read once for all of them.
+	// Keep the named agents' runs, and collect the distinct events behind them: one event
+	// can start several runs — one trigger matching several agents, or the same event retried —
+	// and its payload is the same read every time, so it is read once for all of them. An
+	// invocation the hub hands back twice is answered once: the invocation id is the run's
+	// identity, and a run counted twice would be work counted twice.
 	kept := make([]invocationItem, 0, len(invocations))
 	eventIDs := make([]string, 0, len(invocations))
 	seenEvent := make(map[string]bool, len(invocations))
+	seenRun := make(map[string]bool, len(invocations))
 	for _, inv := range invocations {
+		if !wantedAgent[inv.AgentName] || seenRun[inv.ID] {
+			continue
+		}
 		if len(want) > 0 && !want[inv.Connector] {
 			continue
 		}
+		seenRun[inv.ID] = true
 		kept = append(kept, inv)
 		if inv.EventID != "" && !seenEvent[inv.EventID] {
 			seenEvent[inv.EventID] = true
@@ -1341,33 +1366,9 @@ func uniqueIDs(in []string) []string {
 	return out
 }
 
-// invocationsForAgents reads each named agent's invocations and merges them into one list in
-// the order the agents were named. The hub filters by agent, so an invocation belongs to one
-// read; a hub that hands the same one back under two of them is answered by the invocation id,
-// which is the run's identity — a run counted twice would be work counted twice.
-func (c *HTTPClient) invocationsForAgents(ctx context.Context, agents []string, since time.Time) ([]invocationItem, error) {
-	var out []invocationItem
-	seen := make(map[string]bool)
-	for _, agent := range agents {
-		page, err := c.invocationsSince(ctx, agent, since)
-		if err != nil {
-			return nil, err
-		}
-		for _, inv := range page {
-			if seen[inv.ID] {
-				continue
-			}
-			seen[inv.ID] = true
-			out = append(out, inv)
-		}
-	}
-	return out, nil
-}
-
-// invocationsSince reads one agent's invocation pages since a moment, with the hub's own
-// `agent=` filter so a page of work reads a page of the agents it is about rather than every
-// invocation the hub holds. An empty agent reads every agent's, which is what a caller that
-// names none gets by not calling at all.
+// invocationsSince reads the invocation pages since a moment. An empty agent sends no
+// `agent=` filter and reads every agent's invocations — which is what the work read path
+// asks for now that one listing serves every observed agent at once.
 //
 // The envelope names its list "invocations" rather than "items" — the one collection that
 // does — which is why this is its own loop rather than another use of listAll.

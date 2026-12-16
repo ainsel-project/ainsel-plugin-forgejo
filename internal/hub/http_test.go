@@ -344,7 +344,7 @@ func TestRunsJoinsInvocationsEventsAndCost(t *testing.T) {
 	c := h.client()
 	since := time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC)
 	runs, err := c.Runs(WithCredential(context.Background(), "ainselp_user"), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: since, Costs: true,
+		Connectors: []string{"c-1"}, Agents: []string{"developer", "refiner", "reviewer"}, Since: since, Costs: true,
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -436,7 +436,7 @@ func TestRunsUnknownCostAndMissingSubject(t *testing.T) {
 	h.reply(http.MethodGet, "/api/v1/observability/metrics/tokens/by-event", http.StatusServiceUnavailable, `{}`)
 
 	c := h.client()
-	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Costs: true})
+	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Costs: true})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
@@ -454,15 +454,14 @@ func TestRunsUnknownCostAndMissingSubject(t *testing.T) {
 }
 
 // TestRunsNoConnectorIDsKeepsEveryRunOfTheNamedAgents checks the rule the work read
-// path runs on: it names agents, not connectors. Naming no connector still asks the hub
-// for each named agent's invocations, and keeps every run it answers with — no run is
-// dropped for want of a connector the caller never named. Naming no agent remains the
-// call that reads nothing.
+// path runs on: it names agents, not connectors. Naming no connector keeps every run
+// of the named agents the listing answers with — no run is dropped for want of a
+// connector the caller never named. Naming no agent remains the call that reads nothing.
 func TestRunsNoConnectorIDsKeepsEveryRunOfTheNamedAgents(t *testing.T) {
 	h := newHubServer(t)
 	h.route(http.MethodGet, "/api/v1/invocations", func(w http.ResponseWriter, r *http.Request, _ int) {
-		if agent := r.URL.Query().Get("agent"); agent != "a-1" {
-			t.Errorf("invocations were read with agent=%q, want a-1", agent)
+		if agent := r.URL.Query().Get("agent"); agent != "" {
+			t.Errorf("invocations were read with agent=%q, want no agent filter (one listing for every named agent)", agent)
 		}
 		writeInvocations(w,
 			`{"id":"inv-1","agentName":"refiner","connector":"c-1","status":"success","startTime":"2026-10-22T10:00:00Z"}`,
@@ -471,7 +470,7 @@ func TestRunsNoConnectorIDsKeepsEveryRunOfTheNamedAgents(t *testing.T) {
 	h.get("/api/v1/observability/metrics/tokens/by-event", `{"range":"7d","rows":[]}`)
 
 	c := h.client()
-	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Agents: []string{"a-1"}, Since: time.Unix(0, 0)})
+	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Agents: []string{"refiner"}, Since: time.Unix(0, 0)})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
@@ -496,10 +495,10 @@ func TestRunsPagesThroughInvocations(t *testing.T) {
 	h.route(http.MethodGet, "/api/v1/invocations", func(w http.ResponseWriter, _ *http.Request, n int) {
 		w.WriteHeader(http.StatusOK)
 		if n == 1 {
-			_, _ = w.Write([]byte(`{"invocations":[{"id":"inv-1","connector":"c-1","eventId":"e-1","status":"success","startTime":"2026-10-22T10:00:00Z"}],"total":2,"page":1,"pageSize":200,"totalPages":2}`))
+			_, _ = w.Write([]byte(`{"invocations":[{"id":"inv-1","agentName":"a-1","connector":"c-1","eventId":"e-1","status":"success","startTime":"2026-10-22T10:00:00Z"}],"total":2,"page":1,"pageSize":200,"totalPages":2}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"invocations":[{"id":"inv-2","connector":"c-1","eventId":"e-1","status":"success","startTime":"2026-10-22T11:00:00Z"}],"total":2,"page":2,"pageSize":200,"totalPages":2}`))
+		_, _ = w.Write([]byte(`{"invocations":[{"id":"inv-2","agentName":"a-1","connector":"c-1","eventId":"e-1","status":"success","startTime":"2026-10-22T11:00:00Z"}],"total":2,"page":2,"pageSize":200,"totalPages":2}`))
 	})
 	h.get("/api/v1/events/e-1", `{"id":"e-1","payload":{"repository":{"full_name":"o/r"},"issue":{"number":1,"title":"T"}}}`)
 	h.get("/api/v1/observability/metrics/tokens/by-event", `{"range":"7d","rows":[]}`)
@@ -529,32 +528,38 @@ func writeInvocations(w http.ResponseWriter, items ...string) {
 		strings.Join(items, ","), len(items))
 }
 
-// TestRunsReadsOnlyTheNamedAgents checks the read scope the work pages ask for: one
-// invocation read per agent the caller named, narrowed by the hub's own `agent=` filter,
-// rather than every agent's invocations read and most of them thrown away. An invocation the
-// hub hands back under both agents is still one run.
-func TestRunsReadsOnlyTheNamedAgents(t *testing.T) {
+// TestRunsReadsOneListingForTheNamedAgents checks the read scope the work pages ask for:
+// ONE invocation listing, paginated to the end, read once for every named agent together —
+// not one filtered read per agent, which on an observation page naming ~135 agents would be
+// ~135 hub calls per page. The runs of an agent nobody named are dropped, and an invocation
+// the hub hands back twice is still one run.
+func TestRunsReadsOneListingForTheNamedAgents(t *testing.T) {
 	h := newHubServer(t)
-	h.route(http.MethodGet, "/api/v1/invocations", func(w http.ResponseWriter, r *http.Request, _ int) {
-		switch agent := r.URL.Query().Get("agent"); agent {
-		case "a-1":
-			writeInvocations(w,
-				`{"id":"inv-1","agentName":"refiner","connector":"c-1","status":"success","startTime":"2026-10-22T10:00:00Z"}`,
-				`{"id":"inv-shared","agentName":"developer","connector":"c-1","status":"success","startTime":"2026-10-22T10:05:00Z"}`)
-		case "a-2":
-			writeInvocations(w,
-				`{"id":"inv-2","agentName":"reviewer","connector":"c-1","status":"success","startTime":"2026-10-22T11:00:00Z"}`,
-				`{"id":"inv-shared","agentName":"developer","connector":"c-1","status":"success","startTime":"2026-10-22T10:05:00Z"}`)
-		default:
-			t.Errorf("invocations were read with agent=%q, want one of the named agents", agent)
-			writeInvocations(w)
+	h.route(http.MethodGet, "/api/v1/invocations", func(w http.ResponseWriter, r *http.Request, n int) {
+		if agent := r.URL.Query().Get("agent"); agent != "" {
+			t.Errorf("invocations were read with agent=%q, want no per-agent filter (one listing for every named agent)", agent)
 		}
+		w.WriteHeader(http.StatusOK)
+		if n == 1 {
+			_, _ = w.Write([]byte(`{"invocations":[
+				{"id":"inv-1","agentName":"a-1","connector":"c-1","status":"success","startTime":"2026-10-22T10:00:00Z"},
+				{"id":"inv-2","agentName":"a-2","connector":"c-1","status":"success","startTime":"2026-10-22T10:05:00Z"},
+				{"id":"inv-shared","agentName":"a-3","connector":"c-1","status":"success","startTime":"2026-10-22T10:10:00Z"},
+				{"id":"inv-outsider","agentName":"a-4","connector":"c-1","status":"success","startTime":"2026-10-22T10:15:00Z"}
+			],"total":5,"page":1,"pageSize":200,"totalPages":2}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"invocations":[
+			{"id":"inv-3","agentName":"a-3","connector":"c-1","status":"success","startTime":"2026-10-22T11:00:00Z"},
+			{"id":"inv-shared","agentName":"a-3","connector":"c-1","status":"success","startTime":"2026-10-22T10:10:00Z"},
+			{"id":"inv-another","agentName":"a-5","connector":"c-1","status":"success","startTime":"2026-10-22T11:05:00Z"}
+		],"total":5,"page":2,"pageSize":200,"totalPages":2}`))
 	})
 	h.get("/api/v1/observability/metrics/tokens/by-event", `{"range":"7d","rows":[]}`)
 
 	c := h.client()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1", "a-2"}, Since: time.Unix(0, 0), Costs: true,
+		Connectors: []string{"c-1"}, Agents: []string{"a-1", "a-2", "a-3"}, Since: time.Unix(0, 0), Costs: true,
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -564,25 +569,23 @@ func TestRunsReadsOnlyTheNamedAgents(t *testing.T) {
 	for _, run := range runs {
 		seen[run.ID]++
 	}
-	if len(runs) != 3 || seen["inv-1"] != 1 || seen["inv-shared"] != 1 || seen["inv-2"] != 1 {
-		t.Fatalf("runs = %+v, want each of inv-1, inv-shared and inv-2 exactly once", runs)
+	if len(runs) != 4 || seen["inv-1"] != 1 || seen["inv-2"] != 1 || seen["inv-3"] != 1 || seen["inv-shared"] != 1 {
+		t.Fatalf("runs = %+v, want exactly the named agents' runs (inv-1, inv-2, inv-3, inv-shared once each)", runs)
+	}
+	for _, dropped := range []string{"inv-outsider", "inv-another"} {
+		if seen[dropped] != 0 {
+			t.Errorf("run %s of an unnamed agent was kept", dropped)
+		}
 	}
 
 	calls := h.calls(http.MethodGet, "/api/v1/invocations")
 	if len(calls) != 2 {
-		t.Fatalf("invocations were read %d times, want once per named agent", len(calls))
+		t.Fatalf("invocations were read %d times, want the one listing's 2 pages — not one read per agent", len(calls))
 	}
 	for i, call := range calls {
-		if got := call.Query.Get("agent"); got != "a-1" && got != "a-2" {
-			t.Errorf("read %d asked with agent=%q, want a-1 or a-2", i+1, got)
-		}
 		if got := call.Query.Get("since"); got != time.Unix(0, 0).UTC().Format(time.RFC3339) {
 			t.Errorf("read %d asked with since=%q, want the window asked for", i+1, got)
 		}
-	}
-	if calls[0].Query.Get("agent") == calls[1].Query.Get("agent") {
-		t.Errorf("both reads asked for the same agent, want one read each: %q, %q",
-			calls[0].Query.Get("agent"), calls[1].Query.Get("agent"))
 	}
 }
 
@@ -624,7 +627,7 @@ func TestRunsWithoutCostsSkipsTheCostEndpoint(t *testing.T) {
 
 	c := h.client()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0),
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0),
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -674,7 +677,7 @@ func TestRunsReadsEventsConcurrently(t *testing.T) {
 	c := h.client()
 	started := time.Now()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Costs: true,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Costs: true,
 	})
 	elapsed := time.Since(started)
 	if err != nil {
@@ -706,7 +709,7 @@ func TestRunsTreatsAPendingTaskAsActive(t *testing.T) {
 	],"total":1,"page":1,"pageSize":200,"totalPages":1}`)
 
 	c := h.client()
-	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0)})
+	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0)})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
@@ -746,7 +749,7 @@ func TestRunsTreatsAQueuedTaskAsQueued(t *testing.T) {
 	],"total":1,"page":1,"pageSize":200,"totalPages":1}`)
 
 	c := h.client()
-	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0)})
+	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0)})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
@@ -770,7 +773,7 @@ func TestRunsKeepsAFinishedTasksStatus(t *testing.T) {
 	],"total":2,"page":1,"pageSize":200,"totalPages":1}`)
 
 	c := h.client()
-	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0)})
+	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"developer", "reviewer"}, Since: time.Unix(0, 0)})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
@@ -1597,7 +1600,7 @@ func TestEventTypeFromPayload(t *testing.T) {
 // second is a failed call — however many other events were read alongside it.
 func TestRunsEventErrorStillFails(t *testing.T) {
 	h := newHubServer(t)
-	h.get("/api/v1/invocations", `{"invocations":[{"id":"inv-1","connector":"c-1","eventId":"e-1","status":"success","startTime":"2026-10-22T10:00:00Z"}],"total":1,"page":1,"pageSize":200,"totalPages":1}`)
+	h.get("/api/v1/invocations", `{"invocations":[{"id":"inv-1","agentName":"a-1","connector":"c-1","eventId":"e-1","status":"success","startTime":"2026-10-22T10:00:00Z"}],"total":1,"page":1,"pageSize":200,"totalPages":1}`)
 	h.reply(http.MethodGet, "/api/v1/events/e-1", http.StatusInternalServerError, `{}`)
 	h.get("/api/v1/observability/metrics/tokens/by-event", `{"range":"7d","rows":[]}`)
 
@@ -1627,7 +1630,7 @@ func TestRunsEvent404IsAZeroSubject(t *testing.T) {
 
 	c := h.client()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Costs: true,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Costs: true,
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -1732,7 +1735,7 @@ func TestRunsReadsCachedSubjectsWithoutFetching(t *testing.T) {
 
 	c := h.client()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: cache,
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -1760,7 +1763,7 @@ func TestRunsFetchesAndCachesMisses(t *testing.T) {
 	cache := &memCache{}
 	c := h.client()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer", "refiner"}, Since: time.Unix(0, 0), Cache: cache,
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -1784,7 +1787,7 @@ func TestRunsFetchesAndCachesMisses(t *testing.T) {
 
 	// The second page is the one the cache answers: no event is fetched again.
 	if _, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer", "refiner"}, Since: time.Unix(0, 0), Cache: cache,
 	}); err != nil {
 		t.Fatalf("Runs(second): %v", err)
 	}
@@ -1809,7 +1812,7 @@ func TestRunsCaches404AsNoSubject(t *testing.T) {
 	cache := &memCache{}
 	c := h.client()
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: cache,
 	})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -1822,7 +1825,7 @@ func TestRunsCaches404AsNoSubject(t *testing.T) {
 	}
 
 	if _, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: cache,
 	}); err != nil {
 		t.Fatalf("Runs(second): %v", err)
 	}
@@ -1846,7 +1849,7 @@ func TestRunsCacheErrorsDoNotFailRuns(t *testing.T) {
 
 	readFailed := &memCache{getErr: errors.New("cache down")}
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: readFailed,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: readFailed,
 	})
 	if err != nil {
 		t.Fatalf("Runs with a cache that cannot be read: %v", err)
@@ -1857,7 +1860,7 @@ func TestRunsCacheErrorsDoNotFailRuns(t *testing.T) {
 
 	writeFailed := &memCache{putErr: errors.New("cache full")}
 	runs, err = c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: writeFailed,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: writeFailed,
 	})
 	if err != nil {
 		t.Fatalf("Runs with a cache that cannot be written: %v", err)
@@ -1881,7 +1884,7 @@ func TestRunsFetchErrorWritesNothing(t *testing.T) {
 	cache := &memCache{}
 	c := h.client()
 	if _, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"a-1"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: cache,
 	}); err == nil {
 		t.Fatal("Runs succeeded with a hub that answered 500 for the event")
 	}
@@ -3609,5 +3612,30 @@ func TestUpdateAgentSendsAThinkingLevelMapAlone(t *testing.T) {
 	}
 	if agent.ThinkingLevelMap["medium"] != "high" {
 		t.Errorf("GetAgent ThinkingLevelMap = %v, want medium:high", agent.ThinkingLevelMap)
+	}
+}
+
+// TestListGroups reads the group list the observed-groups write is validated against:
+// the hub answers it as one JSON array — not a paginated envelope — read as the caller.
+func TestListGroups(t *testing.T) {
+	h := newHubServer(t)
+	h.get("/api/v1/groups", `[
+		{"id":"g-1","name":"forgejo-apps","description":"apps","createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z"},
+		{"id":"g-2","name":"forgejo-ai","description":"","createdAt":"2026-10-02T00:00:00Z","updatedAt":"2026-10-02T00:00:00Z"}
+	]`)
+
+	refs, err := h.client().ListGroups(WithCredential(context.Background(), "ainselp_user"))
+	if err != nil {
+		t.Fatalf("ListGroups: %v", err)
+	}
+	if len(refs) != 2 || refs[0].ID != "g-1" || refs[0].Name != "forgejo-apps" || refs[1].Name != "forgejo-ai" {
+		t.Fatalf("refs = %+v, want the hub's groups by id and name", refs)
+	}
+	calls := h.calls(http.MethodGet, "/api/v1/groups")
+	if len(calls) != 1 {
+		t.Errorf("groups were read %d times, want 1 — the list is one array, not a paginated collection", len(calls))
+	}
+	if calls[0].Auth != "Bearer ainselp_user" {
+		t.Errorf("Authorization = %q, want the caller's credential", calls[0].Auth)
 	}
 }

@@ -625,3 +625,89 @@ func openTestAt(t *testing.T, dir string) *Store {
 	})
 	return s
 }
+
+// TestObservedGroupsRoundTrip is the observed-groups list's whole contract: what a
+// write sets reads back whole, trimmed, deduped and sorted, and the list is replaced
+// whole — a name that is not in the new list is gone, so an emptied list observes
+// nothing.
+func TestObservedGroupsRoundTrip(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+
+	got, err := st.ObservedGroups(ctx)
+	if err != nil {
+		t.Fatalf("ObservedGroups: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("observed groups = %v, want none on a fresh store", got)
+	}
+
+	if err := st.SetObservedGroups(ctx, []string{" forgejo-apps ", "forgejo-ai", "forgejo-apps", "  "}); err != nil {
+		t.Fatalf("SetObservedGroups: %v", err)
+	}
+	got, err = st.ObservedGroups(ctx)
+	if err != nil {
+		t.Fatalf("ObservedGroups: %v", err)
+	}
+	if want := []string{"forgejo-ai", "forgejo-apps"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("observed groups = %v, want %v (trimmed, deduped, sorted)", got, want)
+	}
+
+	// The write replaces the whole list: what the new list does not name is gone.
+	if err := st.SetObservedGroups(ctx, []string{"forgejo-gaming"}); err != nil {
+		t.Fatalf("SetObservedGroups: %v", err)
+	}
+	got, err = st.ObservedGroups(ctx)
+	if err != nil {
+		t.Fatalf("ObservedGroups: %v", err)
+	}
+	if want := []string{"forgejo-gaming"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("observed groups = %v, want %v (the list is replaced, not merged)", got, want)
+	}
+
+	// An emptied list observes nothing — and is not an error.
+	if err := st.SetObservedGroups(ctx, nil); err != nil {
+		t.Fatalf("SetObservedGroups(nil): %v", err)
+	}
+	got, err = st.ObservedGroups(ctx)
+	if err != nil {
+		t.Fatalf("ObservedGroups: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("observed groups = %v, want none", got)
+	}
+}
+
+// TestObservedGroupsSurviveReopen is why the list lives in the store: the groups an
+// admin set are read on every request of the next start, and the work view says what
+// it observes from them.
+func TestObservedGroupsSurviveReopen(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := st.SetObservedGroups(context.Background(), []string{"forgejo-apps"}); err != nil {
+		t.Fatalf("SetObservedGroups: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	st2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st2.Close() })
+	got, err := st2.ObservedGroups(context.Background())
+	if err != nil {
+		t.Fatalf("ObservedGroups: %v", err)
+	}
+	if want := []string{"forgejo-apps"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("observed groups after reopen = %v, want %v", got, want)
+	}
+}

@@ -28,9 +28,10 @@ import (
 // plugin, rename this.
 const pluginName = "forgejo"
 
-// NewHandler builds the plugin's MCP endpoint: its read-only work tools, the three
-// operator-facing setup tools, the two operator-facing orphan-cleanup tools and the
-// five operator-facing settings tools (settings_tools.go),
+// NewHandler builds the plugin's MCP endpoint: the read-only work tools, the
+// observed-groups read and write, the three operator-facing setup tools, the two
+// operator-facing orphan-cleanup tools and the five operator-facing settings tools
+// (settings_tools.go),
 // over the streamable-HTTP transport, mounted
 // as a plain http.Handler. StateLess mode keeps no session between requests,
 // which is what the hub needs — it registers this server itself and re-syncs it
@@ -47,14 +48,33 @@ const pluginName = "forgejo"
 // version is the plugin's version, taken from the parsed manifest, so the
 // endpoint reports the same version the manifest and the API do. w is the same
 // read path the API routes serve — the tools ask it the same questions and answer
-// with what the caller on the context may see. setup is the same setup service the
+// with what the caller on the context may see. observe is the same observed-groups
+// service the API's routes serve from. setup is the same setup service the
 // wizard's routes serve from: the tools plan and apply an install through it, so
 // both transports run one code path and refuse the same way.
-func NewHandler(version string, w *api.WorkService, setupSvc *api.SetupService, settingsSvc *api.SettingsService) http.Handler {
+func NewHandler(version string, w *api.WorkService, observe *api.ObserveService, setupSvc *api.SetupService, settingsSvc *api.SettingsService) http.Handler {
+	return mcpserver.NewStreamableHTTPServer(buildServer(version, w, observe, setupSvc, settingsSvc),
+		mcpserver.WithStateLess(true),
+		// The hub leaves its headers on the request it proxies, and the transport
+		// builds a tool call's context from that request — so the caller's
+		// credential and the invocation the call belongs to ride along to the
+		// tool, where only a context is handed over.
+		mcpserver.WithHTTPContextFunc(requestContext),
+	)
+}
+
+// buildServer assembles the tool registry every route of the API is mirrored by:
+// one tool per API route, each calling the same service method its route calls.
+func buildServer(version string, w *api.WorkService, observe *api.ObserveService, setupSvc *api.SetupService, settingsSvc *api.SettingsService) *mcpserver.MCPServer {
 	s := mcpserver.NewMCPServer(pluginName, version, mcpserver.WithToolCapabilities(false))
 
 	s.AddTool(listWorkTool(), listWorkHandler(w))
 	s.AddTool(getWorkItemTool(), getWorkItemHandler(w))
+	s.AddTool(listNowTool(), listNowHandler(w))
+	s.AddTool(getAgentWorkTool(), getAgentWorkHandler(w))
+	s.AddTool(getInvocationWorkTool(), getInvocationWorkHandler(w))
+	s.AddTool(observeGetTool(), observeGetHandler(observe))
+	s.AddTool(observeUpdateTool(), observeUpdateHandler(observe))
 	s.AddTool(setupOptionsTool(), setupOptionsHandler(setupSvc))
 	s.AddTool(setupPlanTool(), setupPlanHandler(setupSvc))
 	s.AddTool(setupApplyTool(), setupApplyHandler(setupSvc))
@@ -66,14 +86,7 @@ func NewHandler(version string, w *api.WorkService, setupSvc *api.SetupService, 
 	s.AddTool(instancesGetTool(), instancesGetHandler(settingsSvc))
 	s.AddTool(instancesUpdateTool(), instancesUpdateHandler(settingsSvc))
 
-	return mcpserver.NewStreamableHTTPServer(s,
-		mcpserver.WithStateLess(true),
-		// The hub leaves its headers on the request it proxies, and the transport
-		// builds a tool call's context from that request — so the caller's
-		// credential and the invocation the call belongs to ride along to the
-		// tool, where only a context is handed over.
-		mcpserver.WithHTTPContextFunc(requestContext),
-	)
+	return s
 }
 
 // requestContext carries the hub's headers onto a tool call's context: the

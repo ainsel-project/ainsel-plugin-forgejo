@@ -24,7 +24,7 @@ func testSettingsService(t *testing.T) *api.SettingsService {
 
 func settingsServed(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }

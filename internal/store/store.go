@@ -1,7 +1,8 @@
-// Package store keeps the installs the wizard has set up, in a SQLite file of
-// its own. It is the plugin's only database: work data is read from AInsel each
-// time it is shown, and the one thing that has to outlive a pod restart is the
-// install model — what the admin told the wizard.
+// Package store keeps the plugin's own state in a SQLite file of its own: the
+// installs the wizard has set up, the subjects of the events the work list has
+// read, and the names of the AInsel groups the plugin observes. It is the plugin's
+// only database: work data is read from AInsel each time it is shown, and the one
+// thing that has to outlive a pod restart is what an admin configured.
 //
 // Nothing here holds a secret. setup.Install carries none by design: bot tokens
 // and webhook secrets are passed through to AInsel as the wizard creates the
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -31,8 +33,9 @@ import (
 const dbFileName = "forgejo.db"
 
 // schema is the whole database: one row per install, keyed by slug, holding the
-// install's JSON, and one row per event the work list has ever asked about,
-// holding the subject derived from it. The model's nested maps and per-role
+// install's JSON; one row per event the work list has ever asked about, holding the
+// subject derived from it; and one row per observed AInsel group name. The model's
+// nested maps and per-role
 // states go in as one document rather than one column or table each — nothing
 // ever queries inside an install, it is only ever read back whole, and a new
 // model field then needs no migration: it is simply part of the JSON. Every
@@ -47,6 +50,9 @@ CREATE TABLE IF NOT EXISTS event_subjects (
 	event_id TEXT PRIMARY KEY,
 	data TEXT NOT NULL,
 	read_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS observed_groups (
+	name TEXT PRIMARY KEY
 );`
 
 // preReleaseSchema is the shape the first, unreleased wizard wrote: one column
@@ -226,6 +232,70 @@ func (s *Store) Delete(ctx context.Context, slug string) error {
 	const q = `DELETE FROM installs WHERE slug = ?;`
 	if _, err := s.db.ExecContext(ctx, q, slug); err != nil {
 		return fmt.Errorf("store: cannot delete install %q: %w", slug, err)
+	}
+	return nil
+}
+
+// ObservedGroups returns the AInsel group names the plugin observes, sorted. The work
+// read path calls it on every request, so a SetObservedGroups that just ran is what the
+// next page reads — a change applies at once, without a restart. An empty list is the
+// answer of a plugin that observes nothing, not an error.
+func (s *Store) ObservedGroups(ctx context.Context) ([]string, error) {
+	const q = `SELECT name FROM observed_groups ORDER BY name;`
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("store: cannot list observed groups: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("store: cannot read an observed group: %w", err)
+		}
+		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: cannot list observed groups: %w", err)
+	}
+	return out, nil
+}
+
+// SetObservedGroups replaces the whole observed list: the names are trimmed, the empty
+// and repeated ones dropped, and the rest sorted, so the same list always reads back the
+// same way and two callers setting the same names converge on the same rows. One
+// transaction, one answer: a half-written list would observe half the groups.
+func (s *Store) SetObservedGroups(ctx context.Context, names []string) error {
+	clean := make([]string, 0, len(names))
+	seen := make(map[string]bool, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		clean = append(clean, name)
+	}
+	sort.Strings(clean)
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: cannot begin the observed groups write: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM observed_groups;`); err != nil {
+		return fmt.Errorf("store: cannot clear the observed groups: %w", err)
+	}
+	const q = `INSERT INTO observed_groups (name) VALUES (?);`
+	for _, name := range clean {
+		if _, err := tx.ExecContext(ctx, q, name); err != nil {
+			return fmt.Errorf("store: cannot save the observed group %q: %w", name, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: cannot commit the observed groups write: %w", err)
 	}
 	return nil
 }

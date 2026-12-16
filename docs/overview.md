@@ -1,52 +1,54 @@
 # Overview
 
 The Forgejo plugin is the half of AInsel that knows what AInsel agents did on a
-Forgejo forge — and the half that sets them up. It shows repositories, issues,
-pull requests and the runs that touched them, with time, cost and links back to
-Forgejo, and it installs the trio of agents that works on an organisation: a
-refiner, a developer and a reviewer.
+Forgejo forge. It shows repositories, issues, pull requests and the runs that
+touched them, with time, cost and links back to Forgejo — for the agents you set
+up by hand, in the AInsel groups you tell the plugin about.
 
 It is an [AInsel plugin](https://github.com/ainsel-project/ainsel/blob/main/docs/writing-a-plugin.md):
 one container, one manifest, its own UI bundle, its own MCP server, its own Helm
-chart. It does not replace AInsel's console — it adds four pages to it.
+chart. It is **observation only**: it provisions nothing, writes nothing to
+Forgejo, and keeps nothing of the agents' configuration. It adds three pages to
+AInsel's console.
 
 ## What it gives you
 
 | | |
 |---|---|
 | **A picture of the work** | Every issue, pull request and run an AInsel agent touched, grouped by repository, with duration, cost and a link to the thread on Forgejo. See [Work View](work-view). |
-| **A live board** | The last 24 hours across every install: what is running, what is queued, what just finished, and each agent's day. See [Live Board](live-board). |
-| **A setup that finishes the job** | One wizard creates the whole install — three bot accounts and teams in Forgejo, three agents with their images, personas, tool grants, connector, MCP server and seven triggers, and the organisation's webhook. See [Setup Wizard](setup). |
-| **Two tools for the agents themselves** | `list_work` and `get_work_item`, so an agent can ask what AInsel has been working on. See [MCP Tools](mcp-tools). |
-| **A workflow contract** | The handoff conventions, branch and PR naming and issue-closing rules the three roles share, shipped as an AInsel skill. See [The Forgejo Workflow Skill](workflow-skill). |
+| **A live board** | The last 24 hours across the observed groups: what is running, what is queued, what just finished, and each agent's day. See [Live Board](live-board). |
+| **One tool per route** | Seven read-or-observe MCP tools, one for each API route — an agent or operator can call over MCP anything the UI calls, with the same parameters and the same answer. See [MCP Tools](mcp-tools). |
 
-## The install
+## How the agents are set up now
 
-An **install** is one organisation on one Forgejo, and everything the plugin had
-to create for it: the trio, their bots, their tools, the connector that receives
-the forge's webhook, and the triggers that wake the agents. Installs are keyed by
-a short **slug** you choose, and every name the plugin creates is built from it —
-so two installs, and the GitHub plugin beside them, never collide.
+The plugin does not create agents. You make them in AInsel:
 
-The wizard creates everything and adopts nothing. It never edits a resource it did
-not create, and AInsel refuses console edits of the resources it did create, so
-one path — the wizard — owns an install. See [Architecture](architecture).
+- **One group per Forgejo organisation.** Each organisation's agents live in
+  their own AInsel group.
+- **A connector and the organisation's webhook.** The group has a connector
+  receiving the Forgejo organisation webhook, so the agents are woken by issues,
+  comments and pull requests.
+- **One refiner, developer and reviewer per repository.** Three agents in the
+  group, one per role per repository. An agent's display name ends with its
+  role: `…-refiner`, `…-developer`, `…-reviewer`. The plugin reads the role off
+  that suffix — an agent renamed without one keeps its runs with an empty role.
 
-Run one install per Forgejo organisation. [Installation](installation) covers
-getting the plugin running; [Quick Start](quickstart) is the five-minute path
-through both.
+Then tell the plugin which groups to observe: add the group on the plugin's
+**Settings** page (admin only), or call `observe_update` over MCP. The list is
+kept in the plugin's own store and read on every request, so a change applies at
+once — no restart. The plugin asks the hub for the agents of those groups and
+their runs, always as the signed-in caller.
 
-## The four pages
+With no group observed, the plugin observes nothing and the work view says so —
+that is an empty answer, not an error.
 
-The plugin contributes four pages to the AInsel console, plus a panel on two
-other screens:
+## The three pages
 
 | Page | Console path | Who sees it | What it is |
 |---|---|---|---|
 | **Live** | `/now` | everyone | The self-updating board of the last 24 hours. |
 | **Issues & PRs** | `/work` | everyone | The work view: threads, runs, cost, links to Forgejo. |
-| **Settings** | `/settings` | admins | Per-role configuration (persona, skill text, model, keys, the forge MCP row) and the list of Forgejo instances an install may be created against. Documented inside [Setup Wizard](setup). |
-| **Setup** | `/setup` | admins | The wizard: installs, new install, edit, connect, remove, and the orphan sweep. |
+| **Settings** | `/settings` | everyone reads, admins edit | The list of AInsel groups the plugin observes. |
 
 Its two slot components add a Forgejo panel to an agent's page and to an
 invocation's detail, so a run you reach from the console still names the issue or
@@ -60,6 +62,4 @@ and the published site alike. Add a `- [Title](slug)` line to
 `docs/_sidebar.md` and a `slug.md` beside it and the page appears with no
 code change.
 
-The repository's own `README.md` holds the short version of this picture; the
-design notes under `docs/design/` are the reasoning behind the wizard and are not
-published here.
+The repository's own `README.md` holds the short version of this picture.

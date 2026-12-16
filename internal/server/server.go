@@ -5,16 +5,14 @@
 package server
 
 import (
-	"context"
 	"io/fs"
-	"log"
 	"net/http"
 	"path"
 	"slices"
 	"strings"
 )
 
-// Config is what the server needs to serve. ManifestJSON, UI and Skills are the
+// Config is what the server needs to serve. ManifestJSON and UI are the
 // embedded assets from the root package; MCP is the streamable-HTTP handler,
 // nil until the plugin has one, in which case /mcp is simply not there.
 type Config struct {
@@ -24,21 +22,6 @@ type Config struct {
 
 	// UI is the built UI bundle, served under GET /ui/. Nil serves no UI.
 	UI fs.FS
-
-	// Skills are the plugin's skill documents, each served at the path its
-	// manifest entry names it by. Nil serves none, which is how a plugin with no
-	// skill is built.
-	Skills map[string]string
-
-	// SkillText, when set, is asked for the body of a skill path on every request,
-	// so a document whose text lives in the plugin's settings is re-read per fetch
-	// instead of served from the map above: the hub re-fetches every skill it knows
-	// on every sync pass, so an edit saved to the settings is in the body its next
-	// pass reads, with no restart and nothing pushed. An error is a read that
-	// failed, and the route answers as a failure — a hub fetch that fails keeps the
-	// body it stored, where serving the shipped text here would overwrite what the
-	// admin saved.
-	SkillText func(ctx context.Context, path string) (string, error)
 
 	// MCP is the MCP endpoint, mounted at /mcp for any method. Nil leaves the
 	// path a 404.
@@ -75,29 +58,6 @@ func New(cfg Config) http.Handler {
 		mux.Handle("GET /ui/", uiHandler(cfg.UI))
 	}
 
-	// Each skill is mounted at its own exact path rather than under a /skills/
-	// subtree: nothing above a document is then listable, and the manifest's
-	// skills[].path is the only thing that has to agree with the mount — which is
-	// what CheckManifestRoutes checks.
-	for at, body := range cfg.Skills {
-		mux.HandleFunc("GET "+at, func(w http.ResponseWriter, r *http.Request) {
-			text := body
-			if cfg.SkillText != nil {
-				served, err := cfg.SkillText(r.Context(), at)
-				if err != nil {
-					log.Printf("GET %s: %v", at, err)
-					http.Error(w, "skill document is unavailable", http.StatusServiceUnavailable)
-					return
-				}
-				text = served
-			}
-			// The hub stores what it fetches here as a markdown document, and a body
-			// served as sniffed text/plain reads as the wrong file.
-			w.Header().Set("Content-Type", skillContentType)
-			_, _ = w.Write([]byte(text))
-		})
-	}
-
 	// The plugin's API routes mount here, under apiBasePath — the prefix the hub
 	// proxies this plugin's API to. The handler declares the full "/api/…" paths,
 	// so they arrive at it unchanged; /api/* with no handler is a 404.
@@ -123,9 +83,6 @@ func New(cfg Config) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
-
-// skillContentType is what a skill document is served as.
-const skillContentType = "text/markdown; charset=utf-8"
 
 // uiHandler serves the UI bundle under /ui/ and never lists a directory. The
 // bundle has no index.html, so the stock file server would answer a directory

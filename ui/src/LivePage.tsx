@@ -49,7 +49,7 @@ import { useLiveBoard } from "./live/useLiveBoard";
 
 export function LivePage() {
   const { api } = usePluginContext();
-  const { runs, error, updatedAt, paused, setPaused } = useLiveBoard(api);
+  const { runs, error, reason, updatedAt, paused, setPaused } = useLiveBoard(api);
 
   // agentName reads an agent the way a human would: the display name the work API
   // resolved onto its runs, the id where it could not (a deleted agent whose runs
@@ -93,6 +93,15 @@ export function LivePage() {
           {paused ? "Resume" : "Pause"}
         </Button>
       </div>
+
+      {reason !== null ? (
+        <Notice variant="info">
+          <span>{reason}</span>{" "}
+          <a className="text-link" href="settings">
+            Settings
+          </a>
+        </Notice>
+      ) : null}
 
       {latestFailure && (
         <Notice variant="err">

@@ -2,7 +2,7 @@
 
 The Live page is the console's view of what the fleet is doing right now: what is
 running, what is waiting, what just finished, and each agent's day. It is the plugin's
-`/now` page, and it holds the last 24 hours across every install.
+`/now` page, and it holds the last 24 hours across the observed groups.
 
 Everything on it is read from the hub **as the signed-in caller**, so a caller who
 cannot see a group's runs does not see them here either.

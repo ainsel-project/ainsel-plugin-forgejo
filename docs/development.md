@@ -15,28 +15,24 @@ builds from the repository root.
 ## Layout
 
 ```
-cmd/plugin/            main: assets, stores, hub client, cutover, reconcile, server
+cmd/plugin/            main: assets, stores, hub client, server
 internal/
-  api/                 the HTTP surface: work reads, setup, settings, instances
-  mcp/                 the MCP tools — the same services over MCP
+  api/                 the HTTP surface: the work reads and the observed groups (Routes() is the list)
+  mcp/                 the MCP tools — one per API route, the same services over MCP
   server/              the server, and the manifest/route agreement check
   manifest/            ainsel-plugin.json, parsed and validated
-  setup/               the wizard's plan, rails and apply
-  reconcile/           the re-apply engine
-  cutover/             the fresh-start retirement pass
   forgejo/ hub/ forge/ the three clients
   work/                 the read model behind the work view
-  settings/ store/     the settings store and the install store (SQLite)
-  skill/               the composed workflow skill
-content/               shipped personas, role tool profiles, skill sections — the defaults
+  store/               the store: the observed groups and the event-subject cache (SQLite)
 ui/                    the console UI: a Vite library build with its own pnpm lockfile
 chart/                 the Helm chart, with render tests in chart/tests/
 docs/                  the documentation this site is built from
 docs-site/             the GitHub Pages site — see below
 ```
 
-The rule that holds the two halves together: `content/` holds what ships as a default, the
-plugin's API holds what an admin owns, and the wizard holds the flow between them.
+The rule that holds the halves together: `internal/api/routes.go` `Routes()` is the
+single source of the API's routes, and every route has an MCP tool — a parity test
+in `internal/mcp` fails when one does not.
 
 ## Make targets
 
@@ -62,14 +58,13 @@ export FORGEJO_BASE_URL=https://forgejo.example.com
 make build && ./bin/plugin
 ```
 
-`FORGEJO_ADMIN_TOKEN` is for the fresh-start cutover only — leave it unset in ordinary
-development. Settings and installs go to the SQLite stores under `DATA_DIR`, so a scratch
-directory is a clean slate.
+The observed groups and the event-subject cache go to the SQLite stores under
+`DATA_DIR`, so a scratch directory is a clean slate.
 
 ## Tests
 
 ```bash
-go test ./...                       # the Go half, including the plan/apply rails
+go test ./...                       # the Go half, including the route→MCP-tool parity test
 go vet ./...
 golangci-lint run ./...             # the lint gate — .golangci.yml is a golangci-lint v2 config
 pnpm -C ui test                     # the UI's vitest suite
@@ -125,10 +120,8 @@ both read these files, and the sidebar is `docs/_sidebar.md`.
 - **Link between docs** with the bare slug — `[Live board](live-board)` — not a `.md` path. The
   site turns those into in-site routes; a `foo.md` link is left as a dead click.
 - **In-page anchors** (`[section](#the-section)`) scroll the article.
-- The two surfaces differ: the console's Docs page serves `docs/` including the design notes
-  in `docs/design/` — the reasoning behind the wizard — while the published site serves
-  `docs/` alone. `docs/design/` stays in git, where the links from the README and the code
-  work.
+- The two surfaces differ: the console's Docs page serves `docs/` while the published site serves
+  `docs/` alone (a `design/` directory under `docs-site/` is the site's own, not the docs').
 
 ### The docs site
 

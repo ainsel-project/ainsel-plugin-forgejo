@@ -1,4 +1,4 @@
-import { Field, Input, Panel, RegisterTable, Select, Tabs, usePluginContext } from "@ainsel/plugin-sdk";
+import { Field, Input, Notice, Panel, RegisterTable, Select, Tabs, usePluginContext } from "@ainsel/plugin-sdk";
 import { useEffect, useState } from "react";
 import type { Repo, WorkResponse } from "./api";
 import { threadRuns } from "./format";
@@ -24,6 +24,9 @@ export function WorkPage() {
   // object would show numbers from a window the page no longer shows.
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [view, setView] = useState<View>("all");
+  // The empty-answer reason the work response carries when the plugin observes no
+  // groups yet: an empty answer that says why, shown with the way to fix it.
+  const [reason, setReason] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [repo, setRepo] = useState("");
   const [role, setRole] = useState("");
@@ -40,10 +43,14 @@ export function WorkPage() {
     let current = true;
     setLoading(true);
     setError(null);
+    setReason(null);
     api
       .get("/work", { query: { since: period } })
       .then((response) => {
-        if (current) setRepos((response as WorkResponse).repos);
+        if (!current) return;
+        const answer = response as WorkResponse;
+        setRepos(answer.repos);
+        setReason(answer.reason ?? null);
       })
       .catch((err) => {
         if (current) setError(err.message);
@@ -154,6 +161,15 @@ export function WorkPage() {
         onExport={() => exportCsv(visible, period)}
       />
       <Summary rows={rows} summary={summary} />
+
+      {reason !== null ? (
+        <Notice variant="info">
+          <span>{reason}</span>{" "}
+          <a className="text-link" href="settings">
+            Settings
+          </a>
+        </Notice>
+      ) : null}
 
       {/* The table and the detail panel sit side by side and wrap under each other on a narrow
           page. The table keeps the larger share, and the panel never grows past its maximum. */}

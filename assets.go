@@ -1,14 +1,12 @@
 // Package forgejo embeds the files the plugin serves verbatim: the manifest
-// it describes itself with, the built UI bundle the AInsel console loads
-// at runtime, and the skill document agents read. They live at the repo root
-// so the go:embed patterns here can reach them.
+// it describes itself with, and the built UI bundle the AInsel console loads
+// at runtime. They live at the repo root so the go:embed patterns here can
+// reach them.
 package forgejo
 
 import (
 	"embed"
 	"io/fs"
-
-	"github.com/ainsel-project/ainsel-plugin-forgejo/content"
 )
 
 // ManifestJSON is the shipped plugin manifest, the source of truth served
@@ -22,21 +20,6 @@ var ManifestJSON []byte
 //
 //go:embed all:ui/dist
 var uiDist embed.FS
-
-// Skills returns the skill documents the plugin ships, keyed by the path each is
-// served at, ready to hand to server.Config.Skills. The hub registers each one the
-// manifest declares, so the text, this path and that declaration are one change —
-// content.SkillPath is the path, and CheckManifestRoutes is what keeps the manifest
-// naming it: the hub comes to the manifest's path and stores what it finds there, so
-// a rename on one side alone leaves a skill row holding nothing.
-//
-// This is the shipped text. What the route answers at request time is the server's
-// SkillText resolver when the plugin has one — the same document with the roles'
-// saved texts composed into it — which is what makes a saved settings edit the body
-// the hub's next fetch sees.
-func Skills() map[string]string {
-	return map[string]string{content.SkillPath: content.Skill()}
-}
 
 // UI returns the embedded UI bundle as a filesystem rooted at ui/dist,
 // ready to serve with http.FS.

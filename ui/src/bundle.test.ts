@@ -71,9 +71,10 @@ function importSpecifiers(source: string): string[] {
 
 // The components the built bundle must export. The console resolves each page and
 // slot by name, so a name the bundle does not export is a page that renders
-// nothing. The list is written down until the manifest is re-scoped for the
-// observation-only plugin (the setup wizard's page leaves the manifest with it):
-// Work, Live and Settings, plus the two slots.
+// nothing. The list is the manifest's, and only the manifest's: Live, Work and
+// Settings (the observation-only pages) plus the two slots. SetupPage and the
+// old settings page left the bundle with the wizard; a page the manifest does
+// not declare must not creep back in as an export.
 const EXPECTED_COMPONENTS = ["LivePage", "WorkPage", "SettingsPage", "ForgejoInvocationPanel", "ForgejoAgentPanel"];
 
 // Whether the ES bundle exports `name`: either in a trailing
@@ -121,6 +122,9 @@ describe("dist/index.js", () => {
     expect(EXPECTED_COMPONENTS).toHaveLength(5);
     for (const name of EXPECTED_COMPONENTS) {
       expect(hasExport(bundle(), name)).toBe(true);
+    }
+    for (const gone of ["SetupPage", "SettingsForm"]) {
+      expect(hasExport(bundle(), gone)).toBe(false);
     }
   });
 

@@ -8,8 +8,9 @@
 # the objects the chart is made of, the names that have to agree across them,
 # the labels and peers AInsel's own platform NetworkPolicy needs to reach a
 # plugin pod, the rule that .Values.service.port is the only place a port comes
-# from, and the install store: the claim, the mount it is mounted at and the
-# $DATA_DIR that points at it.
+# from, the plugin store: the claim, the mount it is mounted at and the $DATA_DIR
+# that points at it, and the Plugin CR's approvedPermissions default: the three
+# reads the plugin's hub client makes, and nothing else.
 #
 # Usage: bash chart/tests/render_test.sh
 set -euo pipefail
@@ -121,7 +122,7 @@ grep -qF 'value: "http://hub.example.test:9091"' <(render --set 'hub.url=http://
   fail "hub.url does not override HUB_URL"
 pass "hub.url overrides HUB_URL"
 
-# The plugin's install store lives on a volume, because the container's root
+# The plugin's store lives on a volume, because the container's root
 # filesystem is read only. $DATA_DIR and the mountPath are the same directory read
 # two ways -- the binary looks where the volume is mounted -- so a render that
 # moves one without the other would have the plugin write next to its data, not
@@ -141,9 +142,8 @@ mount_path="$(awk '
   fail "the data volume is mounted at '${mount_path}', where DATA_DIR says /data"
 pass "the data volume is mounted where DATA_DIR points"
 
-# The Forgejo address the wizard defaults to is a value, never a literal baked
-# into the image: an install pointed at another Forgejo sets it and every link the
-# plugin shows follows.
+# The Forgejo address every link the plugin shows is built from is a value, never
+# a literal baked into the image: an install pointed at another Forgejo sets it.
 grep -qE -- '^[[:space:]]*- name: FORGEJO_BASE_URL$' <<<"$deployment" ||
   fail "container has no FORGEJO_BASE_URL env: $deployment"
 pass "container gets a FORGEJO_BASE_URL env"
@@ -151,7 +151,7 @@ grep -qE -- '^[[:space:]]*value: "https://forgejo\.example\.test/"$' <(render --
   fail "forgejo.baseURL does not reach FORGEJO_BASE_URL"
 pass "forgejo.baseURL reaches FORGEJO_BASE_URL"
 
-# --- the install store's volume ----------------------------------------------
+# --- the plugin store's volume ----------------------------------------------
 #
 # $DATA_DIR is only worth pointing at a directory that outlives the pod, so the
 # chart renders the claim it is backed by. The pod label AInsel routes plugin pods
@@ -159,8 +159,8 @@ pass "forgejo.baseURL reaches FORGEJO_BASE_URL"
 
 pvc="$(render --show-only templates/pvc.yaml || true)"
 grep -qF 'kind: PersistentVolumeClaim' <<<"$pvc" ||
-  fail "the chart renders no PersistentVolumeClaim for the install store: $pvc"
-pass "the chart renders a PersistentVolumeClaim for the install store"
+  fail "the chart renders no PersistentVolumeClaim for the plugin store: $pvc"
+pass "the chart renders a PersistentVolumeClaim for the plugin store"
 grep -qE -- '^[[:space:]]*storage: "1Gi"$' <<<"$pvc" ||
   fail "the claim does not ask for 1Gi by default: $pvc"
 pass "the claim asks for 1Gi by default"
@@ -220,9 +220,23 @@ plugin_service_port="$(awk '/^  service:/{svc=1; next} svc && /^    port: /{prin
   fail "Plugin CR references service port '${plugin_service_port}', the Service listens on '${service_port}'"
 pass "Plugin CR references the rendered Service port '${service_port}'"
 
+# The chart's default approvedPermissions is the plugin's whole read set --
+# invocations:read, observability:read and agents:read, the three reads
+# internal/hub makes on the hub -- rendered into the Plugin CR so an install
+# starts observing without a second admin grant.
+for perm in invocations:read observability:read agents:read; do
+  grep -qF -- "- ${perm}" <<<"$plugin" ||
+    fail "Plugin CR does not default approvedPermissions to include '${perm}': $plugin"
+  pass "Plugin CR defaults approvedPermissions to include '${perm}'"
+done
+if grep -qE -- '- (agents|connectors|personas|skills|triggers|mcp-servers|agent-images):write|- llm:check|- agents:write' <<<"$plugin"; then
+  fail "Plugin CR grants a write permission the observation-only plugin never calls: $plugin"
+fi
+pass "Plugin CR grants no write permission"
+
 # approvedPermissions is optional on the CR: an empty list must be left out
 # rather than rendered as an empty one.
-if grep -q 'approvedPermissions' <<<"$plugin"; then
+if grep -q 'approvedPermissions' <(render --set-json 'plugin.approvedPermissions=[]'); then
   fail "Plugin CR renders approvedPermissions when the list is empty"
 fi
 pass "Plugin CR omits empty approvedPermissions"

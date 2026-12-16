@@ -154,8 +154,9 @@ func TestShippedManifestIsValid(t *testing.T) {
 
 	// The console imports the bundle once and resolves each page by the name in
 	// ui.pages[].component, so every page has to name an export the bundle has.
-	// Setup is the admin's page: it is the one that reaches other people's
-	// credentials, so it is the one the console keeps from everyone else.
+	// Three pages and nothing else: Live, Work and Settings. Settings is no one's
+	// secret — a non-admin reads the observed-groups list there, the edit controls
+	// are what the page hides from them — so no page carries an admin visibility.
 	wantPages := []struct {
 		path       string
 		component  string
@@ -163,11 +164,14 @@ func TestShippedManifestIsValid(t *testing.T) {
 	}{
 		{"/now", "LivePage", ""},
 		{"/work", "WorkPage", ""},
-		{"/setup", "SetupPage", manifest.PageVisibilityAdmin},
+		{"/settings", "SettingsPage", ""},
 	}
 	byPath := make(map[string]manifest.Page, len(m.UI.Pages))
 	for _, page := range m.UI.Pages {
 		byPath[page.Path] = page
+	}
+	if len(m.UI.Pages) != len(wantPages) {
+		t.Errorf("manifest has %d pages, want exactly %d: %+v", len(m.UI.Pages), len(wantPages), m.UI.Pages)
 	}
 	for _, want := range wantPages {
 		page, ok := byPath[want.path]
@@ -195,31 +199,58 @@ func TestShippedManifestIsValid(t *testing.T) {
 		t.Errorf("manifest fills %d slots, want the invocation and the agent panel", len(m.UI.Slots))
 	}
 
-	// What the plugin asks for is the whole ask: an entry the platform does not
-	// know is refused by Parse, and one it knows but this plugin never calls is a
-	// grant no admin needs to weigh.
+	// What the plugin asks for is the whole ask, and every entry of it is the
+	// whole ask in miniature: an entry the platform does not know is refused by
+	// Parse, and one it knows but this plugin never calls is a grant no admin
+	// needs to weigh. The three are exactly the reads internal/hub makes on the
+	// hub, and each maps to a route rule in the hub's plugin route gate:
+	// agents:read for GET /api/v1/agents (ListAgents), invocations:read for GET
+	// /api/v1/invocations and /api/v1/events/{id} (Runs), observability:read for
+	// GET /api/v1/observability/metrics/tokens/by-event (the token metrics).
+	// There is no groups permission to ask for: the hub's vocabulary has none,
+	// and GET /api/v1/groups (ListGroups) is listed there as a route the plugin
+	// credential does not reach at all.
 	wantPermissions := []string{
 		"invocations:read",
 		"observability:read",
 		"agents:read",
-		"agents:write",
-		"agent-images:read",
-		"agent-images:write",
-		"personas:read",
-		"personas:write",
-		"connectors:read",
-		"connectors:write",
-		"triggers:read",
-		"triggers:write",
-		"llm:check",
-		"mcp-servers:read",
-		"mcp-servers:write",
 	}
 	got := append([]string(nil), m.Permissions...)
 	slices.Sort(got)
 	slices.Sort(wantPermissions)
 	if !slices.Equal(got, wantPermissions) {
 		t.Errorf("manifest permissions = %v, want %v", got, wantPermissions)
+	}
+
+	// The plugin contributes no skill rows: every route of an observation-only
+	// plugin has an MCP tool, and a skill document would be a second, stale way
+	// to say the same thing.
+	if len(m.Skills) != 0 {
+		t.Errorf("manifest declares %d skills (%+v), want none", len(m.Skills), m.Skills)
+	}
+
+	// Every API route has an MCP tool (the parity test in internal/mcp pins the
+	// tools themselves); this pins the audience each is exposed to: the six
+	// reads answer any caller, the one write is for the operator.
+	wantAudience := map[string]string{
+		"list_now":            manifest.AudienceBoth,
+		"list_work":           manifest.AudienceBoth,
+		"get_work_item":       manifest.AudienceBoth,
+		"get_agent_work":      manifest.AudienceBoth,
+		"get_invocation_work": manifest.AudienceBoth,
+		"observe_get":         manifest.AudienceBoth,
+		"observe_update":      manifest.AudienceOperator,
+	}
+	if m.MCP == nil {
+		t.Fatal("manifest has no mcp spec, want the seven tools' audiences")
+	}
+	if len(m.MCP.Audience) != len(wantAudience) {
+		t.Errorf("manifest declares %d tool audiences (%v), want %d", len(m.MCP.Audience), m.MCP.Audience, len(wantAudience))
+	}
+	for tool, want := range wantAudience {
+		if got := m.MCP.Audience[tool]; got != want {
+			t.Errorf("mcp.audience[%q] = %q, want %q", tool, got, want)
+		}
 	}
 }
 

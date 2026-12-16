@@ -23,16 +23,17 @@ hub:
 
 forgejo:
   # The Forgejo instance this plugin talks about, rendered as the container's
-  # $FORGEJO_BASE_URL and offered as the default in the setup wizard. Every
-  # issue, PR and repo the plugin shows is linked back to this address, so it is
-  # a value and not a guess: an install pointed at a different Forgejo sets it.
+  # $FORGEJO_BASE_URL. Every issue, PR and repo the plugin shows is linked back
+  # to this address, so it is a value and not a guess: an install pointed at a
+  # different Forgejo sets it.
   baseURL: ""
 
 persistence:
-  # The plugin's install store: what the wizard created on AInsel, so a restart
-  # does not lose track of it. The pod runs with a read-only root filesystem, so
-  # this volume is the one place it may write; it is mounted at /data and the
-  # container's $DATA_DIR points there.
+  # The plugin's store: the event subjects it caches and the observed AInsel
+  # groups it reads them for, so a restart keeps the cache and the group list.
+  # The pod runs with a read-only root filesystem, so this volume is the one
+  # place it may write; it is mounted at /data and the container's $DATA_DIR
+  # points there.
   enabled: true
   size: 1Gi
   # storageClass names the StorageClass the PVC asks for. Empty uses the
@@ -47,7 +48,16 @@ plugin:
   disabled: false
   # Permissions from the closed vocabulary the plugin is granted without an
   # admin approving each one. Empty means the list is left off the resource.
-  approvedPermissions: []
+  # This is the plugin's whole read set, and every entry is one internal/hub
+  # makes on the hub, mapped by the hub's own plugin route gate:
+  # invocations:read (GET /api/v1/invocations and /api/v1/events/{id}, the
+  # runs), observability:read (the token metrics), agents:read (the agent
+  # list the observed groups filter). There is no groups permission: the hub's
+  # vocabulary has none.
+  approvedPermissions:
+    - invocations:read
+    - observability:read
+    - agents:read
   # Group ids whose background identity the plugin may act for, when there is no
   # user behind the call. Empty means the list is left off the resource; an admin
   # grants it later too, e.g. with AInsel's set_plugin_group_access tool.

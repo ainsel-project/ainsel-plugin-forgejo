@@ -15,22 +15,21 @@ import (
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 )
 
-// NewWork serves the routes the plugin's work is read through: the Now page's runs, the Work
-// page's repositories, one thread on its own, and the two panels — an agent's threads and the
-// item an invocation belongs to.
+// The work routes are plain handlers on their own paths; Routes() in routes.go is
+// where they are registered, and the console reaches them through the hub proxy,
+// which is what puts a caller and a credential on the request. Every route is a
+// read made as that caller, and answers with what that caller's credential lets the
+// hub show.
 //
-// They are plain handlers on their own paths, mounted by internal/server under the manifest's
-// api.basePath; the console reaches them through the hub proxy, which is what puts a caller and
-// a credential on the request. Every route is a read made as that caller, and answers with what
-// that caller's credential lets the hub show.
-//
-// The bodies are the plugin's own shapes rather than the work types as Go declares them: a
-// duration goes out in milliseconds, a cost nobody measured goes out as null, and a list that is
-// empty goes out as an empty list rather than a missing one.
-func NewWork(svc *WorkService) http.Handler {
-	mux := http.NewServeMux()
+// The bodies are the plugin's own shapes rather than the work types as Go declares
+// them: a duration goes out in milliseconds, a cost nobody measured goes out as
+// null, and a list that is empty goes out as an empty list rather than a missing
+// one.
 
-	mux.HandleFunc("GET /api/now", func(w http.ResponseWriter, r *http.Request) {
+// nowHandler serves GET /api/now: the runs that have not finished, each with its
+// pages on the forge.
+func nowHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, func(ctx context.Context) (any, error) {
 			since, err := parseSince(r)
 			if err != nil {
@@ -47,8 +46,11 @@ func NewWork(svc *WorkService) http.Handler {
 			return nowResponse{Runs: views, Reason: svc.emptyReason(ctx)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/work", func(w http.ResponseWriter, r *http.Request) {
+// workHandler serves GET /api/work: the repositories with work in them.
+func workHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, func(ctx context.Context) (any, error) {
 			since, err := parseSince(r)
 			if err != nil {
@@ -66,8 +68,11 @@ func NewWork(svc *WorkService) http.Handler {
 			return workResponse{Repos: reposToViews(groups), Reason: svc.emptyReason(ctx)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/work/{owner}/{repo}/{number}", func(w http.ResponseWriter, r *http.Request) {
+// itemHandler serves GET /api/work/{owner}/{repo}/{number}: one thread on its own.
+func itemHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Forgejo's pages are addressable by owner and repository separately, and the
 		// route is written the way the forge's URLs are so the console can build one
 		// from the same two path segments it got the link from.
@@ -88,8 +93,11 @@ func NewWork(svc *WorkService) http.Handler {
 			return itemResponse{Item: itemToView(*item)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/agents/{name}/work", func(w http.ResponseWriter, r *http.Request) {
+// agentWorkHandler serves GET /api/agents/{name}/work: one agent's threads.
+func agentWorkHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		agent := r.PathValue("name")
 
 		serve(w, r, func(ctx context.Context) (any, error) {
@@ -108,8 +116,12 @@ func NewWork(svc *WorkService) http.Handler {
 			return itemsResponse{Items: itemsToViews(items)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/invocations/{id}/work", func(w http.ResponseWriter, r *http.Request) {
+// invocationWorkHandler serves GET /api/invocations/{id}/work: the item one run
+// belongs to, and what the rest of the work on it cost.
+func invocationWorkHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 
 		serve(w, r, func(ctx context.Context) (any, error) {
@@ -127,8 +139,6 @@ func NewWork(svc *WorkService) http.Handler {
 			}, nil
 		})
 	})
-
-	return mux
 }
 
 // -- the routes' answers ---------------------------------------------------------------
@@ -400,7 +410,7 @@ func notFound(message string) error {
 }
 
 // writeFailure turns what a read came back with into an answer, rendered by
-// RenderFailure — the same rendering the MCP tools refuse with.
+// RenderFailure.
 func writeFailure(w http.ResponseWriter, err error) {
 	status, message := RenderFailure(err)
 	writeError(w, status, message)
@@ -408,19 +418,12 @@ func writeFailure(w http.ResponseWriter, err error) {
 
 // RenderFailure renders what a call came back with as the answer the routes give:
 // status is the status the route writes and message the error text its body carries.
-// The MCP tools answer with the same message, so a caller refused by a route and a
-// caller refused by a tool read the same words.
+// The MCP tools answer with the same words, so a caller refused by a route and a
+// caller refused by a tool read the same refusal.
 //
-// The three hub answers are the ones a caller has to tell apart: nothing was
+// The hub answers are the ones a caller has to tell apart: nothing was
 // configured, the caller may not see this, the hub did not answer.
 func RenderFailure(err error) (int, string) {
-	var applyErr *ApplyError
-	if errors.As(err, &applyErr) {
-		// A failed apply answers with its message; the routes add the rollback
-		// report to the body themselves.
-		return http.StatusBadGateway, applyErr.message
-	}
-
 	var answer *answerError
 	if errors.As(err, &answer) {
 		return answer.status, answer.message
@@ -435,11 +438,7 @@ func RenderFailure(err error) (int, string) {
 		// The plugin's own database: neither the hub's answer nor the caller's
 		// fault. The text names the query and the directory, never a credential.
 		log.Printf("api: %v", err)
-		return http.StatusInternalServerError, "install store unavailable"
-	case errors.Is(err, errSettings):
-		// The same answer for the settings table in that same database.
-		log.Printf("api: %v", err)
-		return http.StatusInternalServerError, "settings store unavailable"
+		return http.StatusInternalServerError, "store unavailable"
 	default:
 		// Anything else came from the hub. A 403 is the hub working and saying this
 		// caller may not see it, which is the caller's answer, not a failure to hide;

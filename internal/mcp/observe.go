@@ -175,7 +175,7 @@ func observeGetHandler(svc *api.ObserveService) mcpserver.ToolHandlerFunc {
 		}
 		state, err := svc.Get(ctx)
 		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
+			return mcp.NewToolResultError(toolErrorText(err)), nil
 		}
 		return jsonResult(state)
 	}
@@ -210,7 +210,7 @@ func observeUpdateHandler(svc *api.ObserveService) mcpserver.ToolHandlerFunc {
 		}
 		state, err := svc.Update(ctx, &caller, names)
 		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
+			return mcp.NewToolResultError(toolErrorText(err)), nil
 		}
 		return jsonResult(state)
 	}
@@ -236,4 +236,24 @@ func stringListArg(req mcp.CallToolRequest, name string) ([]string, error) {
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// writeHints states the annotations of a state write: not read-only, and not
+// destructive — it replaces a list whole, and deletes nothing of its own. A
+// client reads absent hints as the worst case, so they are stated.
+func writeHints() mcp.ToolOption {
+	return func(t *mcp.Tool) {
+		mcp.WithReadOnlyHintAnnotation(false)(t)
+		mcp.WithDestructiveHintAnnotation(false)(t)
+		mcp.WithIdempotentHintAnnotation(true)(t)
+		mcp.WithOpenWorldHintAnnotation(false)(t)
+	}
+}
+
+// toolErrorText is the refusal a route would answer with, as tool text: the
+// routes and the tools render a failure from one function, so "the same refusal
+// as the HTTP route" is a fact rather than a hope.
+func toolErrorText(err error) string {
+	_, message := api.RenderFailure(err)
+	return message
 }

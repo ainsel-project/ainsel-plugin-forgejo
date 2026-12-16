@@ -52,7 +52,7 @@ func doObserve(t *testing.T, h http.Handler, method, body string, header http.He
 // TestGetObserve answers the observed list — empty, not missing, when nothing is
 // observed yet.
 func TestGetObserve(t *testing.T) {
-	h := NewObserve(NewObserveService(&hub.Fake{}, groupList(groupApps), nil))
+	h := NewAPI(nil, NewObserveService(&hub.Fake{}, groupList(groupApps), nil))
 
 	rec := doGet(t, h, "/api/observe", testCredential)
 	var state ObserveState
@@ -67,7 +67,7 @@ func TestGetObserve(t *testing.T) {
 	}
 
 	// No source observing anything answers an empty list, not a missing one.
-	empty := NewObserve(NewObserveService(&hub.Fake{}, groupList(), nil))
+	empty := NewAPI(nil, NewObserveService(&hub.Fake{}, groupList(), nil))
 	rec = doGet(t, empty, "/api/observe", testCredential)
 	if strings.TrimSpace(rec.Body.String()) != `{"groups":[]}` {
 		t.Errorf("empty body = %q, want {\"groups\":[]}", rec.Body.String())
@@ -78,7 +78,7 @@ func TestGetObserve(t *testing.T) {
 // MCP — is refused with a 403 and nothing is stored.
 func TestPutObserveRequiresAdmin(t *testing.T) {
 	setter := &recordingSetter{}
-	h := NewObserve(NewObserveService(&hub.Fake{Groups: []hub.Ref{{Name: groupApps}}}, groupList(), setter))
+	h := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{{Name: groupApps}}}, groupList(), setter))
 
 	cases := map[string]http.Header{
 		"no caller": nil,
@@ -105,7 +105,7 @@ func TestPutObserveRequiresAdmin(t *testing.T) {
 // stored: a half-observed list would observe half the groups.
 func TestPutObserveRejectsUnknownGroup(t *testing.T) {
 	setter := &recordingSetter{}
-	h := NewObserve(NewObserveService(&hub.Fake{Groups: []hub.Ref{
+	h := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{
 		{ID: "g-1", Name: groupApps},
 		{ID: "g-2", Name: "forgejo-ai"},
 	}}, groupList(), setter))
@@ -121,7 +121,7 @@ func TestPutObserveRejectsUnknownGroup(t *testing.T) {
 // sorted, replaced whole.
 func TestPutObserveStoresTheCleanedList(t *testing.T) {
 	setter := &recordingSetter{}
-	h := NewObserve(NewObserveService(&hub.Fake{Groups: []hub.Ref{
+	h := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{
 		{ID: "g-1", Name: groupApps}, {ID: "g-2", Name: "forgejo-ai"},
 	}}, groupList(), setter))
 
@@ -146,8 +146,8 @@ func TestPutObserveStoresTheCleanedList(t *testing.T) {
 func TestPutThenWorkUsesNewGroups(t *testing.T) {
 	st := testStore(t)
 	spy := newSpy()
-	workAPI := NewWork(NewWorkService(spy, st, testBase, st))
-	observeAPI := NewObserve(NewObserveService(&hub.Fake{Groups: []hub.Ref{{ID: "g-apps", Name: groupApps}}}, st, st))
+	workAPI := NewAPI(NewWorkService(spy, st, testBase, st), nil)
+	observeAPI := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{{ID: "g-apps", Name: groupApps}}}, st, st))
 
 	// Before anything is observed the work view is empty and says why.
 	rec := doGet(t, workAPI, "/api/work", testCredential)

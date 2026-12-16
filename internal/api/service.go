@@ -33,16 +33,10 @@ var ErrHubNotConfigured = errors.New("api: no hub is configured")
 // like a quiet month.
 const NoGroupsObservedReason = "no AInsel groups are observed yet — add groups in the plugin's Settings to see its work"
 
-// errStore marks a failure of the plugin's own install store. It matters because it is the
+// errStore marks a failure of the plugin's own store. It matters because it is the
 // one failure on this path that is neither the hub's answer nor the caller's fault, and gets
 // an answer of its own rather than a 502 that blames a hub that is fine.
-var errStore = errors.New("api: install store")
-
-// errSettings marks a failure of the plugin's own settings store, for the same
-// reason errStore exists: the plugin's SQLite is neither the hub's answer nor
-// the caller's fault, and a 502 blaming a fine hub would send the admin to the
-// wrong service.
-var errSettings = errors.New("api: settings store")
+var errStore = errors.New("api: store")
 
 // GroupSource says which AInsel groups the plugin observes: the group NAMES whose agents'
 // work the read path shows. It is called on every request, so a change to the list applies

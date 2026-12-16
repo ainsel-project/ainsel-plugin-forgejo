@@ -62,13 +62,13 @@ func (s *ObserveService) Get(ctx context.Context) (ObserveState, error) {
 	return ObserveState{Groups: groups}, nil
 }
 
-// Update replaces the observed list. It is admin-only — the same gate the setup
-// routes use, on either transport — and refuses a name the hub's group list, read
+// Update replaces the observed list. It is admin-only — the same gate the
+// console's own admin routes use — and refuses a name the hub's group list, read
 // as the caller, does not contain: the plugin observes groups that exist and that
 // this caller may see, and a 422 naming the unknown ones is the answer a caller
 // can act on. Nothing is stored when any name is refused.
 func (s *ObserveService) Update(ctx context.Context, caller *hub.Caller, names []string) (ObserveState, error) {
-	if err := setupCallerAllowed(caller); err != nil {
+	if err := adminCallerAllowed(caller); err != nil {
 		return ObserveState{}, err
 	}
 
@@ -115,6 +115,17 @@ func (s *ObserveService) observedGroups(ctx context.Context) ([]string, error) {
 	return s.groups.ObservedGroups(ctx)
 }
 
+// adminCallerAllowed is the write gate's caller rule as an error: the observed
+// groups are an admin's to set, on either transport. The HTTP handler answers it
+// before the service is reached; the MCP tool leaves it to the service, so both
+// refuse with the same "admin only" the console reads.
+func adminCallerAllowed(caller *hub.Caller) error {
+	if caller == nil || caller.Kind != "user" || !caller.IsAdmin {
+		return &answerError{status: http.StatusForbidden, message: "admin only"}
+	}
+	return nil
+}
+
 // normalizeGroups is the list's cleaning: trimmed, the empty ones dropped, repeats
 // answered once, sorted — so the same names always validate and store the same
 // way, and the unknown list a refusal names is in the order it is answered.
@@ -133,20 +144,19 @@ func normalizeGroups(names []string) []string {
 	return out
 }
 
-// NewObserve serves the observed-groups routes: the read any caller may make and
-// the admin-only write. They are plain handlers like the work routes — mounted
-// under the manifest's api.basePath, reached through the hub proxy with the
-// caller and the credential on the request.
-func NewObserve(svc *ObserveService) http.Handler {
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /api/observe", func(w http.ResponseWriter, r *http.Request) {
+// observeGetHandler serves GET /api/observe: the observed-groups read any caller
+// may make.
+func observeGetHandler(svc *ObserveService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, func(ctx context.Context) (any, error) {
 			return svc.Get(ctx)
 		})
 	})
+}
 
-	mux.HandleFunc("PUT /api/observe", func(w http.ResponseWriter, r *http.Request) {
+// observePutHandler serves PUT /api/observe: the admin-only write.
+func observePutHandler(svc *ObserveService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, func(ctx context.Context) (any, error) {
 			var body struct {
 				Groups []string `json:"groups"`
@@ -158,6 +168,4 @@ func NewObserve(svc *ObserveService) http.Handler {
 			return svc.Update(ctx, &caller, body.Groups)
 		})
 	})
-
-	return mux
 }

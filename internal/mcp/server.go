@@ -16,7 +16,6 @@ import (
 
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/api"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/hub"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/setup"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 	"github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
@@ -28,32 +27,25 @@ import (
 // plugin, rename this.
 const pluginName = "forgejo"
 
-// NewHandler builds the plugin's MCP endpoint: the read-only work tools, the
-// observed-groups read and write, the three operator-facing setup tools, the two
-// operator-facing orphan-cleanup tools and the five operator-facing settings tools
-// (settings_tools.go),
-// over the streamable-HTTP transport, mounted
-// as a plain http.Handler. StateLess mode keeps no session between requests,
-// which is what the hub needs — it registers this server itself and re-syncs it
-// by hitting /mcp directly every 30 s, from whichever replica the load balancer
-// happens to reach.
+// NewHandler builds the plugin's MCP endpoint: the read-only work tools and the
+// observed-groups read and write — the seven tools of the seven API routes —
+// over the streamable-HTTP transport, mounted as a plain http.Handler.
+// StateLess mode keeps no session between requests, which is what the hub needs —
+// it registers this server itself and re-syncs it by hitting /mcp directly every
+// 30 s, from whichever replica the load balancer happens to reach.
 //
 // Every tool is registered for every caller, whatever kind they are: the hub
 // lists a plugin's tools with its own background request and filters by audience
 // itself, so a tool set that appeared only for some callers would look to the hub
-// like a plugin with no tools at all. The setup tools' audience is "operator" in
-// the manifest; what reaches an operator through AInsel is forgejo_setup_plan and
-// the like, and what the plugin enforces at the call is the setup gate's own rule.
+// like a plugin with no tools at all.
 //
 // version is the plugin's version, taken from the parsed manifest, so the
 // endpoint reports the same version the manifest and the API do. w is the same
 // read path the API routes serve — the tools ask it the same questions and answer
 // with what the caller on the context may see. observe is the same observed-groups
-// service the API's routes serve from. setup is the same setup service the
-// wizard's routes serve from: the tools plan and apply an install through it, so
-// both transports run one code path and refuse the same way.
-func NewHandler(version string, w *api.WorkService, observe *api.ObserveService, setupSvc *api.SetupService, settingsSvc *api.SettingsService) http.Handler {
-	return mcpserver.NewStreamableHTTPServer(buildServer(version, w, observe, setupSvc, settingsSvc),
+// service the API's routes serve from.
+func NewHandler(version string, w *api.WorkService, observe *api.ObserveService) http.Handler {
+	return mcpserver.NewStreamableHTTPServer(buildServer(version, w, observe),
 		mcpserver.WithStateLess(true),
 		// The hub leaves its headers on the request it proxies, and the transport
 		// builds a tool call's context from that request — so the caller's
@@ -65,7 +57,7 @@ func NewHandler(version string, w *api.WorkService, observe *api.ObserveService,
 
 // buildServer assembles the tool registry every route of the API is mirrored by:
 // one tool per API route, each calling the same service method its route calls.
-func buildServer(version string, w *api.WorkService, observe *api.ObserveService, setupSvc *api.SetupService, settingsSvc *api.SettingsService) *mcpserver.MCPServer {
+func buildServer(version string, w *api.WorkService, observe *api.ObserveService) *mcpserver.MCPServer {
 	s := mcpserver.NewMCPServer(pluginName, version, mcpserver.WithToolCapabilities(false))
 
 	s.AddTool(listWorkTool(), listWorkHandler(w))
@@ -75,16 +67,6 @@ func buildServer(version string, w *api.WorkService, observe *api.ObserveService
 	s.AddTool(getInvocationWorkTool(), getInvocationWorkHandler(w))
 	s.AddTool(observeGetTool(), observeGetHandler(observe))
 	s.AddTool(observeUpdateTool(), observeUpdateHandler(observe))
-	s.AddTool(setupOptionsTool(), setupOptionsHandler(setupSvc))
-	s.AddTool(setupPlanTool(), setupPlanHandler(setupSvc))
-	s.AddTool(setupApplyTool(), setupApplyHandler(setupSvc))
-	s.AddTool(setupOrphansPlanTool(), setupOrphansPlanHandler(setupSvc))
-	s.AddTool(setupOrphansRemoveTool(), setupOrphansRemoveHandler(setupSvc))
-	s.AddTool(settingsGetTool(), settingsGetHandler(settingsSvc))
-	s.AddTool(settingsUpdateTool(), settingsUpdateHandler(settingsSvc))
-	s.AddTool(settingsReconcileTool(), settingsReconcileHandler(settingsSvc))
-	s.AddTool(instancesGetTool(), instancesGetHandler(settingsSvc))
-	s.AddTool(instancesUpdateTool(), instancesUpdateHandler(settingsSvc))
 
 	return s
 }
@@ -151,465 +133,6 @@ func readOnlyHints() mcp.ToolOption {
 		mcp.WithDestructiveHintAnnotation(false)(t)
 		mcp.WithIdempotentHintAnnotation(true)(t)
 		mcp.WithOpenWorldHintAnnotation(false)(t)
-	}
-}
-
-// -- the setup tools -------------------------------------------------------------
-//
-// The five tools wrap the wizard's options, plan and apply — and the orphan
-// sweep's plan and delete — over the same
-// api.SetupService the console's routes serve from, and they carry the setup
-// gate's own caller rule: an admin user with a credential, or the same refusal
-// the route would answer with. Their audience is "operator" in the manifest, so
-// the hub never merges them into an agent's tool set.
-
-// setupOptionsTool is the tool an operator asks before planning: what can the
-// install be filed under, and what may each role's tool checklist hold.
-func setupOptionsTool() mcp.Tool {
-	return mcp.NewTool("setup_options",
-		mcp.WithDescription("List what the Forgejo setup can be built on: the AInsel groups an install can be filed under, the plugin groups, the configured Forgejo instances (name and address — the plan and apply tools accept only these), and each role's default and forbidden tools. Read it before the plan tool."),
-		readOnlyHints(),
-	)
-}
-
-// setupPlanTool previews an install. It writes nothing — the same preview the
-// wizard's S6 shows, over the same Plan.
-func setupPlanTool() mcp.Tool {
-	opts := append([]mcp.ToolOption{
-		mcp.WithDescription("Preview what the Forgejo setup would create for an organisation — Forgejo accounts and teams, AInsel agents, images, personas, a connector and triggers — without writing anything. The answer carries the verdict: a blocked plan is refused by the apply tool until it is fixed."),
-	}, setupRequestArgs()...)
-	opts = append(opts, readOnlyHints())
-	return mcp.NewTool("setup_plan", opts...)
-}
-
-// setupApplyTool is the one setup tool that writes. Its description states what
-// it creates and that the plan comes first, as the operator's guide to it.
-func setupApplyTool() mcp.Tool {
-	opts := append([]mcp.ToolOption{
-		mcp.WithDescription("Create the Forgejo install for real: Forgejo accounts and teams and AInsel agents, images, personas, a connector and triggers. It rolls back on failure. Run setup_plan first — an apply whose plan is blocked is refused with the plan itself."),
-	}, setupRequestArgs()...)
-	opts = append(opts, destructiveHints())
-	return mcp.NewTool("setup_apply", opts...)
-}
-
-// setupOrphansPlanTool previews the cleanup of an install's Forgejo leftovers.
-// It writes nothing — the same plan the console's cleanup dialog shows before it
-// offers the delete.
-func setupOrphansPlanTool() mcp.Tool {
-	opts := append([]mcp.ToolOption{
-		mcp.WithDescription("List what a removed Forgejo install left behind in Forgejo — the bot accounts, the teams and the org webhook of a slug whose install row is gone — without deleting anything. A slug that still has a row is refused: it is an install, not an orphan. The names are the plugin's own convention for the slug, and anything another install's row still references is left out, so the list is exactly what setup_orphans_remove would delete. Run it first: the remove tool only makes sense after this plan has been read."),
-	}, orphanRequestArgs()...)
-	opts = append(opts, readOnlyHints())
-	return mcp.NewTool("setup_orphans_plan", opts...)
-}
-
-// setupOrphansRemoveTool is the cleanup's second step. It is a separate tool from
-// the plan on purpose: an operator cannot delete without the plan having been a
-// visible, separate call.
-func setupOrphansRemoveTool() mcp.Tool {
-	opts := append([]mcp.ToolOption{
-		mcp.WithDescription("Delete what setup_orphans_plan listed for a slug: the leftover bot accounts (purged, as the wizard's remove purges), teams and org webhook of a removed install. It re-derives the same convention-named set the plan showed and deletes only that, reading the install store again so a live install's accounts, teams and webhook are never touched. Run setup_orphans_plan first and read what it lists — a convention name can also be one a human chose by hand."),
-	}, orphanRequestArgs()...)
-	opts = append(opts, destructiveHints())
-	return mcp.NewTool("setup_orphans_remove", opts...)
-}
-
-// orphanRequestArgs are the cleanup's typed arguments: the slug whose names to
-// look for, the instance and org to look on (with no row there is nothing to
-// resolve them from), and the admin token the sweep runs as — body-field style,
-// never a URL (R4).
-func orphanRequestArgs() []mcp.ToolOption {
-	return []mcp.ToolOption{
-		mcp.WithString("slug", mcp.Required(), mcp.Description("The slug whose leftovers to look for: the bot logins, team names and connector webhook of the install that was lost.")),
-		mcp.WithString("baseUrl", mcp.Required(), mcp.Description("The Forgejo instance to clean up. It must be one of the configured instances (see setup_options) — an address outside that list is refused.")),
-		mcp.WithString("org", mcp.Required(), mcp.Description("The Forgejo organisation the leftovers stand in.")),
-		mcp.WithString("adminToken", mcp.Required(), mcp.Description("A Forgejo site-admin token: the sweep reads and deletes accounts, teams and webhooks. It is never repeated in an answer.")),
-	}
-}
-
-// orphanRequestFromTool reads the cleanup arguments; all four are required, the
-// way the route requires them in its body.
-func orphanRequestFromTool(req mcp.CallToolRequest) (api.OrphanRequest, error) {
-	var out api.OrphanRequest
-	assign := func(name string, dst *string) error {
-		v, err := req.RequireString(name)
-		if err != nil {
-			return err
-		}
-		*dst = v
-		return nil
-	}
-	if err := assign("slug", &out.Slug); err != nil {
-		return out, err
-	}
-	if err := assign("baseUrl", &out.BaseURL); err != nil {
-		return out, err
-	}
-	if err := assign("org", &out.Org); err != nil {
-		return out, err
-	}
-	if err := assign("adminToken", &out.AdminToken); err != nil {
-		return out, err
-	}
-	return out, nil
-}
-
-// setupRequestArgs are the typed arguments plan and apply take: the request
-// fields of the HTTP routes, field for field, so a caller types what the console
-// sends and both answers are comparable. Free-form JSON is not offered: an
-// argument that is not on the wizard's form is not the wizard's.
-func setupRequestArgs() []mcp.ToolOption {
-	return []mcp.ToolOption{
-		mcp.WithString("slug", mcp.Required(), mcp.Description("Names the install and, through it, every resource it owns. Lowercase, and it cannot change afterwards.")),
-		mcp.WithString("groupId", mcp.Required(), mcp.Description("The AInsel group every resource is filed under. The caller must be an owner or writer on it.")),
-		mcp.WithString("baseUrl", mcp.Required(), mcp.Description("The Forgejo address the install points at, webhook and links included. It must be one of the instances configured on the plugin's Settings page (see setup_options) — an address outside that list is refused.")),
-		mcp.WithString("org", mcp.Required(), mcp.Description("The Forgejo organisation the bots, the teams and the hook live in.")),
-		// The token is an argument because the HTTP route takes it in the body: it is
-		// the one secret the caller must type, and it never comes back out (R4).
-		mcp.WithString("adminToken", mcp.Required(), mcp.Description("A Forgejo site-admin token, used to create the install's accounts, teams and webhook. It is never repeated in an answer.")),
-		mcp.WithString("excludeLabel", mcp.Description("An issue carrying this label is left off the refiner. Empty means the shipped default.")),
-		mcp.WithObject("roles", mcp.Description("Per-role choices, keyed refiner, developer and reviewer. Omit a role for the shipped defaults; an unknown role is refused."),
-			mcp.Properties(map[string]any{
-				"refiner":   roleInputSchema(),
-				"developer": roleInputSchema(),
-				"reviewer":  roleInputSchema(),
-			}),
-			mcp.AdditionalProperties(false),
-		),
-	}
-}
-
-// roleInputSchema is one role's choices as a JSON schema: the runtime image, the
-// agent's display name, the role's tool set, and the hours it works — exactly the
-// wizard's S4 form.
-func roleInputSchema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"runtime":   map[string]any{"type": "string", "description": "The role image's container image URL. Required for a new install."},
-			"agentName": map[string]any{"type": "string", "description": "The agent's display name. Empty means the default, forgejo-<role>-<slug>."},
-			"tools":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The role's tool set. Omit it for the shipped defaults. A forbidden tool is refused by the plan."},
-			"workingHours": map[string]any{
-				"type":        "object",
-				"description": "The hours this role's agent works. Omit it for any hour: on an edit that is also how a window the wizard wrote before is cleared, and it is what leaves a window set in the AInsel console untouched. An object of nothing at all is a different answer — every hour of every day.",
-				"properties": map[string]any{
-					"timezone": map[string]any{"type": "string", "description": "An IANA zone name such as Europe/Berlin. Empty means UTC."},
-					"days":     map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Weekdays as Go numbers: 0 is Sunday, and 7 reads as Sunday too. Empty means every day."},
-					"start":    map[string]any{"type": "string", "description": "When the window opens, HH:MM in the zone. Empty leaves the day open from its start."},
-					"end":      map[string]any{"type": "string", "description": "When it closes, HH:MM in the zone. Earlier than start runs the window past midnight."},
-				},
-				"additionalProperties": false,
-			},
-		},
-		"additionalProperties": false,
-	}
-}
-
-// destructiveHints states apply's annotations rather than leaving them to the
-// defaults: apply creates accounts and resources in two services and can take
-// them away again, and a client should read it that way before calling it.
-func destructiveHints() mcp.ToolOption {
-	return func(t *mcp.Tool) {
-		mcp.WithReadOnlyHintAnnotation(false)(t)
-		mcp.WithDestructiveHintAnnotation(true)(t)
-		mcp.WithIdempotentHintAnnotation(false)(t)
-		mcp.WithOpenWorldHintAnnotation(true)(t)
-	}
-}
-
-// setupCaller is the setup gate at the tool's door: a credential, and an admin
-// user behind it — the same two checks the HTTP gate makes, in the same order,
-// so an operator who would get a refusal from the console gets the same refusal
-// from the tool. The service re-checks the caller on the way in; nothing about
-// the setup is reachable by skipping this.
-func setupCaller(ctx context.Context) (*hub.Caller, *mcp.CallToolResult) {
-	if refused := requireCredential(ctx); refused != nil {
-		return nil, refused
-	}
-	caller, ok := hub.CallerFromContext(ctx)
-	if !ok || caller.Kind != "user" || !caller.IsAdmin {
-		return nil, mcp.NewToolResultError("admin only")
-	}
-	return &caller, nil
-}
-
-// setupErrorText is the refusal a route would answer with, as tool text: the
-// routes and the tools render a failure from one function, so "the same refusal
-// as the HTTP route" is a fact rather than a hope.
-func setupErrorText(err error) string {
-	_, message := api.RenderFailure(err)
-	return message
-}
-
-// setupRequestFromTool reads the typed arguments into the request the service
-// takes. The five required strings are refused by name when missing; roles is
-// read next.
-func setupRequestFromTool(req mcp.CallToolRequest) (api.SetupRequest, error) {
-	var out api.SetupRequest
-	assign := func(name string, dst *string) error {
-		v, err := req.RequireString(name)
-		if err != nil {
-			return err
-		}
-		*dst = v
-		return nil
-	}
-	if err := assign("slug", &out.Slug); err != nil {
-		return out, err
-	}
-	if err := assign("groupId", &out.GroupID); err != nil {
-		return out, err
-	}
-	if err := assign("baseUrl", &out.BaseURL); err != nil {
-		return out, err
-	}
-	if err := assign("org", &out.Org); err != nil {
-		return out, err
-	}
-	if err := assign("adminToken", &out.AdminToken); err != nil {
-		return out, err
-	}
-	out.ExcludeLabel = strings.TrimSpace(req.GetString("excludeLabel", ""))
-
-	roles, err := roleInputsFromTool(req)
-	if err != nil {
-		return out, err
-	}
-	out.Roles = roles
-	return out, nil
-}
-
-// roleInputsFromTool reads the roles argument: an object keyed by the three
-// roles, each the wizard's RoleInput. An omitted roles reads as nil, which the
-// service reads as the shipped defaults — the console's default too. An unknown
-// role key is refused rather than ignored: a caller that typed "devloper" has
-// not configured the developer.
-func roleInputsFromTool(req mcp.CallToolRequest) (map[setup.Role]setup.RoleInput, error) {
-	raw, present := req.GetArguments()["roles"]
-	if !present || raw == nil {
-		return nil, nil
-	}
-	obj, ok := raw.(map[string]any)
-	if !ok {
-		return nil, errors.New(`argument "roles" must be an object keyed refiner, developer and reviewer`)
-	}
-	known := map[string]setup.Role{
-		string(setup.RoleRefiner):   setup.RoleRefiner,
-		string(setup.RoleDeveloper): setup.RoleDeveloper,
-		string(setup.RoleReviewer):  setup.RoleReviewer,
-	}
-	out := make(map[setup.Role]setup.RoleInput, len(obj))
-	for key, value := range obj {
-		role, ok := known[key]
-		if !ok {
-			return nil, fmt.Errorf("unknown role %q: the roles are refiner, developer and reviewer", key)
-		}
-		fields, ok := value.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("roles.%s must be an object", key)
-		}
-		var in setup.RoleInput
-		if s, ok := fields["runtime"].(string); ok {
-			in.Runtime = strings.TrimSpace(s)
-		}
-		if s, ok := fields["agentName"].(string); ok {
-			in.AgentName = strings.TrimSpace(s)
-		}
-		switch tools := fields["tools"].(type) {
-		case nil:
-			// Omitted: the shipped defaults.
-		case []any:
-			for _, name := range tools {
-				s, ok := name.(string)
-				if !ok {
-					return nil, fmt.Errorf("roles.%s.tools must be a list of tool names", key)
-				}
-				in.Tools = append(in.Tools, s)
-			}
-		default:
-			return nil, fmt.Errorf("roles.%s.tools must be a list of tool names", key)
-		}
-		// The window is read as an object or not at all, and the two are different answers: absent
-		// is "any hour", which on an edit is also the clear, while an empty object is a window over
-		// every hour of every day. Nothing here decides whether either is a change — the plan
-		// compares this against what the install row records, as it does for the console's form.
-		switch hours := fields["workingHours"].(type) {
-		case nil:
-			// Omitted: no window.
-		case map[string]any:
-			w, err := workingHoursFromTool(hours, key)
-			if err != nil {
-				return nil, err
-			}
-			in.WorkingHours = w
-		default:
-			return nil, fmt.Errorf("roles.%s.workingHours must be an object", key)
-		}
-		out[role] = in
-	}
-	return out, nil
-}
-
-// workingHoursFromTool reads one role's window: the zone, the days and the two bounds. A bound
-// that is present but not a string is refused here, where the caller can still fix the argument;
-// a bound that is a string the hub cannot use — "9am", a zone that does not exist — is the plan's
-// block to name, the same refusal the console's form gets.
-func workingHoursFromTool(fields map[string]any, role string) (*setup.WorkingHours, error) {
-	out := &setup.WorkingHours{}
-	if s, ok := fields["timezone"].(string); ok {
-		out.Timezone = strings.TrimSpace(s)
-	}
-	for _, bound := range []struct {
-		name string
-		into *string
-	}{{"start", &out.Start}, {"end", &out.End}} {
-		v, present := fields[bound.name]
-		if !present {
-			continue
-		}
-		s, ok := v.(string)
-		if !ok {
-			return nil, fmt.Errorf("roles.%s.%s must be an HH:MM time", role, bound.name)
-		}
-		*bound.into = strings.TrimSpace(s)
-	}
-	switch days := fields["days"].(type) {
-	case nil:
-		// Omitted: every day.
-	case []any:
-		for _, d := range days {
-			n, ok := dayNumber(d)
-			if !ok {
-				return nil, fmt.Errorf("roles.%s.days must be a list of weekday numbers", role)
-			}
-			out.Days = append(out.Days, n)
-		}
-	default:
-		return nil, fmt.Errorf("roles.%s.days must be a list of weekday numbers", role)
-	}
-	return out, nil
-}
-
-// dayNumber reads a weekday as the hub takes it. A JSON number arrives as a float64; a whole one
-// is the day it names, and anything with a fraction is not a day. Whether the number is in range
-// is the plan's to say, so the refusal reads the way the wizard's does.
-func dayNumber(v any) (int, bool) {
-	switch n := v.(type) {
-	case float64:
-		if n != float64(int(n)) {
-			return 0, false
-		}
-		return int(n), true
-	case int:
-		return n, true
-	}
-	return 0, false
-}
-
-// setupOptionsHandler answers a tools/call for setup_options.
-func setupOptionsHandler(svc *api.SetupService) mcpserver.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		caller, refused := setupCaller(ctx)
-		if refused != nil {
-			return refused, nil
-		}
-		opts, err := svc.Options(ctx, caller)
-		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
-		}
-		return jsonResult(opts)
-	}
-}
-
-// setupPlanHandler answers a tools/call for setup_plan: the same preview the
-// route writes with a 200, blocked verdict included.
-func setupPlanHandler(svc *api.SetupService) mcpserver.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		caller, refused := setupCaller(ctx)
-		if refused != nil {
-			return refused, nil
-		}
-		args, err := setupRequestFromTool(req)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		plan, err := svc.Plan(ctx, caller, args)
-		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
-		}
-		return jsonResult(plan)
-	}
-}
-
-// setupApplyHandler answers a tools/call for setup_apply. A blocked plan is
-// refused with the plan JSON as the refusal — the same body the route answers the
-// 409 with — because the block only reads against the thing it blocks.
-func setupApplyHandler(svc *api.SetupService) mcpserver.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		caller, refused := setupCaller(ctx)
-		if refused != nil {
-			return refused, nil
-		}
-		args, err := setupRequestFromTool(req)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		res, err := svc.Apply(ctx, caller, args)
-		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
-		}
-		if res.Blocked != nil {
-			body, err := json.Marshal(res.Blocked)
-			if err != nil {
-				return mcp.NewToolResultError("could not encode the answer"), nil
-			}
-			return mcp.NewToolResultError(string(body)), nil
-		}
-		// The same body the route writes with a 200.
-		return jsonResult(struct {
-			Install setup.Install     `json:"install"`
-			Report  setup.ApplyReport `json:"report"`
-		}{Install: res.Install, Report: res.Report})
-	}
-}
-
-// setupOrphansPlanHandler answers a tools/call for setup_orphans_plan: the same
-// plan the route writes with a 200.
-func setupOrphansPlanHandler(svc *api.SetupService) mcpserver.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		caller, refused := setupCaller(ctx)
-		if refused != nil {
-			return refused, nil
-		}
-		args, err := orphanRequestFromTool(req)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		plan, err := svc.PlanOrphans(ctx, caller, args)
-		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
-		}
-		return jsonResult(plan)
-	}
-}
-
-// setupOrphansRemoveHandler answers a tools/call for setup_orphans_remove: the
-// same report the route writes with a 200.
-func setupOrphansRemoveHandler(svc *api.SetupService) mcpserver.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		caller, refused := setupCaller(ctx)
-		if refused != nil {
-			return refused, nil
-		}
-		args, err := orphanRequestFromTool(req)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		report, err := svc.DeleteOrphans(ctx, caller, args)
-		if err != nil {
-			return mcp.NewToolResultError(setupErrorText(err)), nil
-		}
-		return jsonResult(report)
 	}
 }
 

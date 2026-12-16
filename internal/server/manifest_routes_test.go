@@ -9,12 +9,6 @@ import (
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/manifest"
 )
 
-// servedSkills is the skill tree these manifests are checked against: one
-// document, at the path the shipped manifest declares it at.
-func servedSkills() map[string]string {
-	return map[string]string{"/skills/forgejo/SKILL.md": "# forgejo\n"}
-}
-
 // routes builds a manifest that declares the paths New mounts, with one field
 // left for a test to break.
 func routes(apiBase, mcpPath, uiEntry string) *manifest.Manifest {
@@ -86,7 +80,7 @@ func TestCheckManifestRoutes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckManifestRoutes(tt.m, servedSkills())
+			err := CheckManifestRoutes(tt.m)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("CheckManifestRoutes = %v, want nil", err)
@@ -110,7 +104,7 @@ func TestCheckManifestRoutes(t *testing.T) {
 	t.Run("two mismatches are both reported", func(t *testing.T) {
 		// Both problems at once, so a copier who renamed two paths fixes both on
 		// the first run instead of one per restart.
-		err := CheckManifestRoutes(routes("/apis", "/mcp/v2", "/ui/index.js"), servedSkills())
+		err := CheckManifestRoutes(routes("/apis", "/mcp/v2", "/ui/index.js"))
 		if err == nil {
 			t.Fatal("CheckManifestRoutes = nil, want both mismatches")
 		}
@@ -130,116 +124,8 @@ func TestCheckManifestRoutesShippedManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse embedded manifest: %v", err)
 	}
-	if err := CheckManifestRoutes(m, forgejo.Skills()); err != nil {
+	if err := CheckManifestRoutes(m); err != nil {
 		t.Errorf("the shipped manifest fails its own route check: %v", err)
-	}
-}
-
-// skill declares one skill the way a manifest does, for the cases below.
-func skill(path string) []manifest.SkillSpec {
-	return []manifest.SkillSpec{{Name: "forgejo", Description: "A skill", Path: path}}
-}
-
-// TestCheckManifestRoutesSkills pins the other half of "the manifest is what the
-// hub comes to read": a declared skill is a document the hub fetches off the pod
-// and stores as a platform skill, so a manifest that names a path the binary
-// serves nothing at leaves a skill row holding nothing, silently. The check has to
-// say which side to fix.
-func TestCheckManifestRoutesSkills(t *testing.T) {
-	tests := []struct {
-		name    string
-		skills  []manifest.SkillSpec
-		served  map[string]string
-		wantErr string // substring of the joined error; "" means no error wanted
-	}{
-		{
-			// A plugin with no skill is a plugin with nothing to fetch.
-			name: "no skill declared, none served",
-		},
-		{
-			name:   "declared skill is served",
-			skills: skill("/skills/forgejo/SKILL.md"),
-			served: servedSkills(),
-		},
-		{
-			name:    "declared skill is not served",
-			skills:  skill("/skills/forgejo/GUIDE.md"),
-			served:  servedSkills(),
-			wantErr: `skills[0].path is "/skills/forgejo/GUIDE.md", but no document is served there`,
-		},
-		{
-			name:    "declared skill is served an empty body",
-			skills:  skill("/skills/forgejo/SKILL.md"),
-			served:  map[string]string{"/skills/forgejo/SKILL.md": ""},
-			wantErr: `skills[0].path is "/skills/forgejo/SKILL.md", but no document is served there`,
-		},
-		{
-			name:    "skill declared but the server is built with none",
-			skills:  skill("/skills/forgejo/SKILL.md"),
-			wantErr: "no skill documents",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := routes("/api", "/mcp", "/ui/index.js")
-			m.Skills = tt.skills
-
-			err := CheckManifestRoutes(m, tt.served)
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("CheckManifestRoutes = %v, want nil", err)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatalf("CheckManifestRoutes = nil, want an error mentioning %q", tt.wantErr)
-			}
-			if !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("error = %v, want it to mention %q", err, tt.wantErr)
-			}
-		})
-	}
-}
-
-// TestShippedManifestDeclaresTheForgejoSkill pins what the hub registers from the
-// shipped manifest: both tools read-only and for everyone, and the one skill
-// document the plugin ships, named the way the hub names a plugin skill row.
-func TestShippedManifestDeclaresTheForgejoSkill(t *testing.T) {
-	m, err := manifest.Parse(forgejo.ManifestJSON)
-	if err != nil {
-		t.Fatalf("parse embedded manifest: %v", err)
-	}
-
-	// Both tools are reads a caller in front of a browser and an agent run both
-	// need, so both are declared "both" rather than left to the default: a tool
-	// that means "everyone" and a tool nobody thought about should not look the
-	// same in the manifest.
-	for _, tool := range []string{"list_work", "get_work_item"} {
-		if got := m.ToolAudience(tool); got != manifest.AudienceBoth {
-			t.Errorf("ToolAudience(%q) = %q, want %q", tool, got, manifest.AudienceBoth)
-		}
-	}
-
-	// The setup trio is operator-facing: it is the console's wizard reached
-	// without the browser, and an agent run has no business planning or applying
-	// an install. "operator" is what keeps them out of an agent's tool set.
-	for _, tool := range []string{"setup_options", "setup_plan", "setup_apply"} {
-		if got := m.ToolAudience(tool); got != manifest.AudienceOperator {
-			t.Errorf("ToolAudience(%q) = %q, want %q", tool, got, manifest.AudienceOperator)
-		}
-	}
-
-	if len(m.Skills) != 1 {
-		t.Fatalf("manifest declares %d skills, want the one forgejo skill", len(m.Skills))
-	}
-	want := manifest.SkillSpec{
-		Name:        "forgejo",
-		Description: "How Forgejo agents hand off work and read what AInsel did",
-		Path:        "/skills/forgejo/SKILL.md",
-	}
-	if m.Skills[0] != want {
-		t.Errorf("manifest skills[0] = %+v, want %+v", m.Skills[0], want)
 	}
 }
 

@@ -22,57 +22,36 @@ var routeTools = map[string]string{
 	"GET /api/invocations/{id}/work":        "get_invocation_work",
 	"GET /api/observe":                      "observe_get",
 	"PUT /api/observe":                      "observe_update",
-	"GET /api/setup/options":                "setup_options",
-	"POST /api/setup/plan":                  "setup_plan",
-	"POST /api/setup/apply":                 "setup_apply",
-	"POST /api/setup/orphans/{slug}/plan":   "setup_orphans_plan",
-	"POST /api/setup/orphans/{slug}/delete": "setup_orphans_remove",
-	"GET /api/settings":                     "settings_get",
-	"PUT /api/settings":                     "settings_update",
-	"POST /api/settings/reconcile":          "settings_reconcile",
-	"GET /api/instances":                    "instances_get",
-	"PUT /api/instances":                    "instances_update",
-}
-
-// routesPendingRemoval are the provisioning routes that have no tool and are being
-// deleted along with the provisioning they provision — the observation-only
-// cutover removes them from the API in the same change that removes this list.
-var routesPendingRemoval = map[string]bool{
-	"GET /api/setup/installs":                           true,
-	"GET /api/setup/installs/{slug}/deliveries":         true,
-	"POST /api/setup/installs/{slug}/repair-connection": true,
-	"POST /api/setup/installs/{slug}/remove":            true,
 }
 
 // TestEveryRouteHasAnMCPTool walks the API router's registered routes — the list
 // internal/api publishes, and its own test holds it to the muxes that serve them —
-// and fails for any route that is neither in the route→tool table nor marked for
-// removal. The table's other direction is checked too: a tool it names must be one
-// the endpoint registers.
+// and fails for any route that is not in the route→tool table. The table's other
+// direction is checked too: a tool it names must be one the endpoint registers.
 func TestEveryRouteHasAnMCPTool(t *testing.T) {
 	registered := map[string]bool{}
-	s := buildServer("0.1.0", nil, nil, nil, nil)
+	s := buildServer("0.1.0", nil, nil)
 	for name := range s.ListTools() {
 		registered[name] = true
 	}
 
-	for _, route := range api.Routes() {
+	for _, route := range api.Routes(nil, nil) {
 		key := route.Pattern
 		tool, ok := routeTools[key]
-		switch {
-		case ok && tool != "":
-			if !registered[tool] {
-				t.Errorf("route %s maps to tool %q, but the endpoint does not register it", key, tool)
-			}
-		case routesPendingRemoval[key]:
-			// Provisioning, being deleted: not a route the observation-only
-			// plugin keeps, and so not one that needs a tool.
-		default:
+		if !ok || tool == "" {
 			t.Errorf("route %s has no MCP tool: every API route has one (AInsel design decision)", key)
+			continue
+		}
+		if !registered[tool] {
+			t.Errorf("route %s maps to tool %q, but the endpoint does not register it", key, tool)
 		}
 	}
 
-	// The seven tools of the kept routes are all registered.
+	// The seven tools of the kept routes are all registered — and the endpoint
+	// registers nothing else: provisioning is gone.
+	if len(registered) != len(routeTools) {
+		t.Errorf("the endpoint registers %d tools, want exactly the %d of the kept routes", len(registered), len(routeTools))
+	}
 	for _, tool := range []string{"list_now", "list_work", "get_work_item", "get_agent_work", "get_invocation_work", "observe_get", "observe_update"} {
 		if !registered[tool] {
 			t.Errorf("tool %q is not registered, but its route is kept", tool)
@@ -114,7 +93,7 @@ const (
 // non-admin exactly as the route does (review finding 6), and the admin's write
 // lands and reads back on the next call.
 func TestObserveToolsMatchTheRoute(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t)))
 	t.Cleanup(srv.Close)
 	url := srv.URL
 
@@ -153,7 +132,7 @@ func TestObserveToolsMatchTheRoute(t *testing.T) {
 // TestMCPListNowMatchesTheRoute is the now tool's parity: the runs that have not
 // finished, with their pages, over the same service the route reads.
 func TestMCPListNowMatchesTheRoute(t *testing.T) {
-	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t), testSetupService(t), testSettingsService(t)))
+	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t)))
 	t.Cleanup(srv.Close)
 
 	var got struct {

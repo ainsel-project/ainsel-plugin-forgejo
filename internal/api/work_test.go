@@ -57,7 +57,7 @@ type decodedGroup struct {
 
 // testHandler builds the routes over the given hub client and observed-groups source.
 func testHandler(t *testing.T, client hub.Client, groups GroupSource) http.Handler {
-	return NewWork(NewWorkService(client, testStore(t), testBase, groups))
+	return NewAPI(NewWorkService(client, testStore(t), testBase, groups), nil)
 }
 
 // doGet issues a GET the way the hub proxy would: with the credential it forwarded on the

@@ -10,7 +10,6 @@ import (
 
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/forge"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/hub"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/setup"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/store"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 )
@@ -195,10 +194,10 @@ func (c *unreadableClient) ListAgents(ctx context.Context) ([]hub.Ref, error) {
 	return out, nil
 }
 
-// testStore opens a real store in a temporary directory, holding the installs given.
-// The service no longer reads installs from it — only its event_subjects cache is
-// used — but the cache lives in the store, so the tests keep one.
-func testStore(t *testing.T, installs ...setup.Install) *store.Store {
+// testStore opens a real store in a temporary directory. The service reads it
+// only through its event_subjects cache, but the cache lives in the store, so
+// the tests keep one.
+func testStore(t *testing.T) *store.Store {
 	t.Helper()
 
 	st, err := store.Open(t.TempDir())
@@ -210,11 +209,6 @@ func testStore(t *testing.T, installs ...setup.Install) *store.Store {
 			t.Errorf("store.Close: %v", err)
 		}
 	})
-	for _, in := range installs {
-		if err := st.Save(context.Background(), in); err != nil {
-			t.Fatalf("store.Save(%q): %v", in.Slug, err)
-		}
-	}
 	return st
 }
 

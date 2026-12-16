@@ -11,7 +11,7 @@ import (
 )
 
 // routeTools is the route→tool table the AInsel design decision ("every API route
-// has an MCP tool", dpinsel 2026-12-16) is written as: each API route and the tool
+// has an MCP tool", AInsel design decision of 2026-12-16) is written as: each API route and the tool
 // that answers with the same parameters and the same answer. A route missing from
 // it fails TestEveryRouteHasAnMCPTool.
 var routeTools = map[string]string{

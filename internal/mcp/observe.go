@@ -17,7 +17,7 @@ import (
 // server.go: the now page's runs, an agent's threads, one invocation's thread, and
 // the observed-groups read and write. Each calls the same service method its route
 // calls and refuses the same way, which is the rule every API route has an MCP
-// tool (AInsel design decision, dpinsel 2026-12-16).
+// tool (AInsel design decision, 2026-12-16).
 
 // -- the work reads the routes already had ------------------------------------------
 

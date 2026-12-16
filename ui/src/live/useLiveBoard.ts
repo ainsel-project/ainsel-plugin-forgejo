@@ -11,6 +11,9 @@ import { flattenRuns, REFRESH_MS } from "./model";
 export interface LiveBoard {
   runs: Run[] | null;
   error: string | null;
+  // The empty-answer reason the work response carries when the plugin observes
+  // no groups yet — an empty board that says why, shown with the way to fix it.
+  reason: string | null;
   updatedAt: number | null;
   paused: boolean;
   setPaused: (next: (value: boolean) => boolean) => void;
@@ -19,6 +22,7 @@ export interface LiveBoard {
 export function useLiveBoard(api: HttpClient): LiveBoard {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
 
@@ -36,7 +40,9 @@ export function useLiveBoard(api: HttpClient): LiveBoard {
         .get("/work", { query: { since: "1d" } })
         .then((response) => {
           if (cancelled) return;
-          setRuns(flattenRuns((response as WorkResponse).repos));
+          const answer = response as WorkResponse;
+          setRuns(flattenRuns(answer.repos));
+          setReason(answer.reason ?? null);
           setError(null);
           setUpdatedAt(Date.now());
         })
@@ -52,5 +58,5 @@ export function useLiveBoard(api: HttpClient): LiveBoard {
     };
   }, [api, paused]);
 
-  return { runs, error, updatedAt, paused, setPaused };
+  return { runs, error, reason, updatedAt, paused, setPaused };
 }

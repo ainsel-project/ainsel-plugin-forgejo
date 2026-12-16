@@ -507,4 +507,16 @@ describe("LivePage", () => {
     expect(workCalls()).toBe(3);
     expect(screen.getByText(/Live · updated/)).toBeDefined();
   });
+
+  it("shows the empty-answer reason with a link to the Settings page", async () => {
+    get.mockResolvedValue({ repos: [], reason: NO_GROUPS_REASON });
+
+    render(<LivePage />);
+    expect(await screen.findByText(NO_GROUPS_REASON)).toBeDefined();
+
+    const link = screen.getByRole("link", { name: "Settings" });
+    expect(link.getAttribute("href")).toContain("settings");
+  });
 });
+
+const NO_GROUPS_REASON = "no AInsel groups are observed yet — add groups in the plugin's Settings to see its work";

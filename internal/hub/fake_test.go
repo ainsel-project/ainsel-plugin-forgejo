@@ -28,9 +28,9 @@ func newFake() *Fake {
 			"c-2": {{Name: "trigger-developer-opened-docs", AgentRef: "docs-developer", ConnectorRef: "c-2"}},
 		},
 		SeedRuns: []work.Run{
-			{ID: "inv-1", Connector: "c-1", Start: time.Date(2026, 10, 22, 10, 0, 0, 0, time.UTC),
+			{ID: "inv-1", Agent: "a-seed", Connector: "c-1", Start: time.Date(2026, 10, 22, 10, 0, 0, 0, time.UTC),
 				Subject: forge.Subject{Repo: "acme/apps", Number: 7, Kind: forge.KindIssue}},
-			{ID: "inv-2", Connector: "c-2", Start: time.Date(2026, 10, 22, 11, 0, 0, 0, time.UTC),
+			{ID: "inv-2", Agent: "a-seed", Connector: "c-2", Start: time.Date(2026, 10, 22, 11, 0, 0, 0, time.UTC),
 				Subject: forge.Subject{Repo: "acme/docs", Number: 3, Kind: forge.KindIssue}},
 		},
 	}
@@ -111,10 +111,14 @@ func TestFakeRunsNameOnlyTheAskedConnectors(t *testing.T) {
 		t.Errorf("Runs for both = %+v, %v, want both runs", both, err)
 	}
 
-	// Naming no forge names no work: this is the call that must never fall back to
-	// "everything the hub has".
-	if got, err := f.Runs(ctx, RunsQuery{Agents: []string{"a-seed"}}); err != nil || len(got) != 0 {
-		t.Errorf("Runs with no connector ids = %+v, %v, want no runs", got, err)
+	// Naming no connector keeps every run of the named agents: the work read path
+	// names agents, not connectors. Naming no agent is the call that must never fall
+	// back to "everything the hub has".
+	if got, err := f.Runs(ctx, RunsQuery{Agents: []string{"a-seed"}}); err != nil || len(got) != 2 {
+		t.Errorf("Runs with no connector ids = %+v, %v, want every run of the named agent", got, err)
+	}
+	if got, err := f.Runs(ctx, RunsQuery{Connectors: []string{"c-1"}}); err != nil || len(got) != 0 {
+		t.Errorf("Runs with no agent ids = %+v, %v, want no runs", got, err)
 	}
 }
 

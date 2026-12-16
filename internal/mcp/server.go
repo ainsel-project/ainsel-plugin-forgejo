@@ -324,7 +324,7 @@ func setupCaller(ctx context.Context) (*hub.Caller, *mcp.CallToolResult) {
 // routes and the tools render a failure from one function, so "the same refusal
 // as the HTTP route" is a fact rather than a hope.
 func setupErrorText(err error) string {
-	_, message, _ := api.RenderFailure(err)
+	_, message := api.RenderFailure(err)
 	return message
 }
 

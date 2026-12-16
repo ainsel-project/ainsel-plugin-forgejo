@@ -453,22 +453,39 @@ func TestRunsUnknownCostAndMissingSubject(t *testing.T) {
 	}
 }
 
-// TestRunsNoConnectorIDs checks that naming no connector asks the hub nothing: no forge
-// is named, so there is no work to list, and reading every invocation to find that out
-// would be both slow and someone else's business.
-func TestRunsNoConnectorIDs(t *testing.T) {
+// TestRunsNoConnectorIDsKeepsEveryRunOfTheNamedAgents checks the rule the work read
+// path runs on: it names agents, not connectors. Naming no connector still asks the hub
+// for each named agent's invocations, and keeps every run it answers with — no run is
+// dropped for want of a connector the caller never named. Naming no agent remains the
+// call that reads nothing.
+func TestRunsNoConnectorIDsKeepsEveryRunOfTheNamedAgents(t *testing.T) {
 	h := newHubServer(t)
+	h.route(http.MethodGet, "/api/v1/invocations", func(w http.ResponseWriter, r *http.Request, _ int) {
+		if agent := r.URL.Query().Get("agent"); agent != "a-1" {
+			t.Errorf("invocations were read with agent=%q, want a-1", agent)
+		}
+		writeInvocations(w,
+			`{"id":"inv-1","agentName":"refiner","connector":"c-1","status":"success","startTime":"2026-10-22T10:00:00Z"}`,
+			`{"id":"inv-2","agentName":"refiner","connector":"c-9","status":"success","startTime":"2026-10-22T10:05:00Z"}`)
+	})
+	h.get("/api/v1/observability/metrics/tokens/by-event", `{"range":"7d","rows":[]}`)
 
 	c := h.client()
-	runs, err := c.Runs(context.Background(), RunsQuery{Agents: []string{"a-1"}, Since: time.Now().Add(-24 * time.Hour), Costs: true})
+	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Agents: []string{"a-1"}, Since: time.Unix(0, 0)})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
-	if len(runs) != 0 {
-		t.Errorf("runs = %+v, want none", runs)
+	if len(runs) != 2 {
+		t.Errorf("runs = %+v, want every run of the named agent, whatever connector it came from", runs)
 	}
-	if len(h.seen) != 0 {
-		t.Errorf("hub was called %d times, want no call at all", len(h.seen))
+
+	h.seen = nil
+	runs, err = c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Since: time.Unix(0, 0)})
+	if err != nil {
+		t.Fatalf("Runs: %v", err)
+	}
+	if len(runs) != 0 || len(h.seen) != 0 {
+		t.Errorf("a query naming no agent read the hub: runs %+v, calls %d", runs, len(h.seen))
 	}
 }
 

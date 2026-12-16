@@ -318,6 +318,26 @@ func pullOf(repo string, number int, title, branch string) forge.Subject {
 	return forge.Subject{Repo: repo, Number: number, Kind: forge.KindPull, Title: title, Branch: branch}
 }
 
+// staticGroups is the fixed observed-groups list the work tools are mounted over: the
+// group the fixture agents live in.
+type staticGroups []string
+
+func (g staticGroups) ObservedGroups(context.Context) ([]string, error) {
+	return g, nil
+}
+
+// fixtureAgents is the agent list the hub answers with for the observed group: the three
+// role agents the fixture runs are named after, by display name that carries the role
+// suffix the read path reads the role off, plus the unobserved agent inv-5 belongs to.
+func fixtureAgents() []hub.Ref {
+	return []hub.Ref{
+		{ID: "forgejo-refiner", Name: "forgejo-refiner", GroupName: "g-1"},
+		{ID: "forgejo-developer", Name: "forgejo-developer", GroupName: "g-1"},
+		{ID: "forgejo-reviewer", Name: "forgejo-reviewer", GroupName: "g-1"},
+		{ID: "forgejo-outsider", Name: "forgejo-outsider", GroupName: "g-outside"},
+	}
+}
+
 // appsInstall is the install the fixtures are read under: one connector and the role
 // agents the fixture runs are named after.
 func appsInstall() setup.Install {
@@ -363,8 +383,8 @@ func fixtureRuns() []work.Run {
 			Subject: issueOf(otherRepo, 3, "Ship it"),
 		},
 		{
-			// Another forge's connector: not this install's work.
-			ID: "inv-5", Agent: "forgejo-developer", Status: "success", Connector: "c-2",
+			// An agent no observed group names: not this plugin's work.
+			ID: "inv-5", Agent: "forgejo-outsider", Status: "success", Connector: "c-2",
 			Start: at(15, 0), End: ending(at(15, 5)), CostUSD: 9, CostKnown: true,
 			Subject: issueOf("someone/else", 7, "Not ours"),
 		},
@@ -416,19 +436,19 @@ func testStore(t *testing.T, installs ...setup.Install) *store.Store {
 	return st
 }
 
-// testService builds the read path the tools are mounted on: the fixture hub, one
-// install, the fixture Forgejo. The spy is returned too, for the assertions about what the
-// tools asked the hub.
+// testService builds the read path the tools are mounted on: the fixture hub, the one
+// observed group the fixture agents live in, the fixture Forgejo. The spy is returned too,
+// for the assertions about what the tools asked the hub.
 func testService(t *testing.T) *api.WorkService {
 	t.Helper()
-	return api.NewWorkService(&spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns()}}, testStore(t, appsInstall()), testBase)
+	return api.NewWorkService(&spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}, testStore(t), testBase, staticGroups{"g-1"})
 }
 
 // serviceOver builds the same thing over a hub of the test's own — the one that answers a
 // failure, or the one there is no hub behind at all.
 func serviceOver(t *testing.T, client hub.Client) *api.WorkService {
 	t.Helper()
-	return api.NewWorkService(client, testStore(t, appsInstall()), testBase)
+	return api.NewWorkService(client, testStore(t), testBase, staticGroups{"g-1"})
 }
 
 // callerRequest is the header a hub-proxied tool call arrives with: the credential the hub
@@ -561,7 +581,7 @@ func (l workList) found(repo string, number int) *listedItem {
 // tools with its own background request, with no headers on it at all, and the tool set it
 // gets back is every tool the plugin has — the hub is the one that filters by audience.
 func TestMCPToolsListedWithoutACaller(t *testing.T) {
-	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns()}}
+	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
 	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
@@ -910,7 +930,7 @@ func TestMCPGetWorkItemRefusesWhatItCannotLookUp(t *testing.T) {
 // forwarded with no credential is refused rather than answered from the plugin's own
 // identity, which sees every group the chart grants it.
 func TestMCPToolCallWithoutACredential(t *testing.T) {
-	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns()}}
+	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
 	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
@@ -934,7 +954,7 @@ func TestMCPToolCallWithoutACredential(t *testing.T) {
 // the hub forwarded is the one the hub is called back with, so what comes back is what that
 // caller may see and no more.
 func TestMCPToolCallCarriesTheCallersCredential(t *testing.T) {
-	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns()}}
+	spy := &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
 	srv := httptest.NewServer(NewHandler("0.1.0", serviceOver(t, spy), testSetupService(t), testSettingsService(t)))
 	t.Cleanup(srv.Close)
 
@@ -958,8 +978,8 @@ func TestMCPToolFailureSaysWhatFailed(t *testing.T) {
 		client hub.Client
 		want   string
 	}{
-		{name: "hub says no", client: &spyClient{Fake: &hub.Fake{}, err: &hub.StatusError{Code: http.StatusForbidden}}, want: "forbidden"},
-		{name: "hub is down", client: &spyClient{Fake: &hub.Fake{}, err: errors.New("connection refused")}, want: "hub unavailable"},
+		{name: "hub says no", client: &spyClient{Fake: &hub.Fake{Agents: fixtureAgents()}, err: &hub.StatusError{Code: http.StatusForbidden}}, want: "forbidden"},
+		{name: "hub is down", client: &spyClient{Fake: &hub.Fake{Agents: fixtureAgents()}, err: errors.New("connection refused")}, want: "hub unavailable"},
 		{name: "no hub at all", client: nil, want: "hub not configured"},
 	}
 

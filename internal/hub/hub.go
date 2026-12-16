@@ -224,7 +224,9 @@ type SubjectCache interface {
 // Every field narrows the read. A Runs call that names nothing is a call that wants
 // nothing, so it asks the hub nothing rather than reading everything and filtering.
 type RunsQuery struct {
-	// Connectors are the runs whose event came from these connectors; none → no runs.
+	// Connectors are the runs whose event came from these connectors; an empty
+	// list names no connector and keeps every run of the named agents — the work
+	// read path names agents, not connectors.
 	Connectors []string
 
 	// Agents are the agents whose invocations to read — the hub's `agent=` filter, read
@@ -275,6 +277,13 @@ type Persona struct {
 type Ref struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+
+	// GroupName and GroupID are where the resource lives — the agent list carries
+	// them, and the work read path picks the agents to read by group NAME. A
+	// caller who cannot read a group is not handed its agents at all, so a group
+	// the caller may not see is simply absent from a list read as that caller.
+	GroupName string `json:"groupName,omitempty"`
+	GroupID   string `json:"groupId,omitempty"`
 }
 
 // Connector is a created connector with the two pieces that make it usable: the

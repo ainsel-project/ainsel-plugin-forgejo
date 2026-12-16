@@ -12,7 +12,6 @@ import (
 
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/forge"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/hub"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/setup"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 )
 
@@ -45,7 +44,7 @@ func NewWork(svc *WorkService) http.Handler {
 			for _, run := range runs {
 				views = append(views, nowRunToView(run))
 			}
-			return nowResponse{Runs: views}, nil
+			return nowResponse{Runs: views, Reason: svc.emptyReason(ctx)}, nil
 		})
 	})
 
@@ -64,7 +63,7 @@ func NewWork(svc *WorkService) http.Handler {
 			if err != nil {
 				return nil, err
 			}
-			return workResponse{Repos: reposToViews(groups)}, nil
+			return workResponse{Repos: reposToViews(groups), Reason: svc.emptyReason(ctx)}, nil
 		})
 	})
 
@@ -139,10 +138,18 @@ func NewWork(svc *WorkService) http.Handler {
 
 type nowResponse struct {
 	Runs []runView `json:"runs"`
+
+	// Reason is why the answer is empty when it is empty because nothing is
+	// observed yet — the one empty answer that is not about a quiet period. It
+	// is absent whenever there is something to show.
+	Reason string `json:"reason,omitempty"`
 }
 
 type workResponse struct {
 	Repos []repoView `json:"repos"`
+
+	// Reason carries the same explanation as nowResponse's: see there.
+	Reason string `json:"reason,omitempty"`
 }
 
 type itemResponse struct {
@@ -392,71 +399,47 @@ func notFound(message string) error {
 	return &answerError{status: http.StatusNotFound, message: message}
 }
 
-// ApplyError is returned when Apply.Run fails: it carries both the error message
-// (which names the failing step and service) and the partial report of what was
-// created and rolled back.
-//
-// The report is typed, not an interface{}: the only thing that answers with it reads it
-// as setup.ApplyReport, and an assertion there would be a panic waiting for whoever first
-// constructs one that does not fit.
-type ApplyError struct {
-	message string
-	report  setup.ApplyReport
-}
-
-func (e *ApplyError) Error() string { return "api: apply: " + e.message }
-
 // writeFailure turns what a read came back with into an answer, rendered by
 // RenderFailure — the same rendering the MCP tools refuse with.
 func writeFailure(w http.ResponseWriter, err error) {
-	status, message, report := RenderFailure(err)
-	if report != nil {
-		// Apply errors return 502 with error message and rollback report
-		writeJSON(w, status, struct {
-			Error  string            `json:"error"`
-			Report setup.ApplyReport `json:"report"`
-		}{
-			Error:  message,
-			Report: *report,
-		})
-		return
-	}
+	status, message := RenderFailure(err)
 	writeError(w, status, message)
 }
 
 // RenderFailure renders what a call came back with as the answer the routes give:
-// status is the status the route writes, message the error text its body carries,
-// and report is the rollback report — non-nil only for a failed apply, whose body
-// carries both. The MCP tools answer with the same message, so a caller refused by
-// a route and a caller refused by a tool read the same words.
+// status is the status the route writes and message the error text its body carries.
+// The MCP tools answer with the same message, so a caller refused by a route and a
+// caller refused by a tool read the same words.
 //
 // The three hub answers are the ones a caller has to tell apart: nothing was
 // configured, the caller may not see this, the hub did not answer.
-func RenderFailure(err error) (status int, message string, report *setup.ApplyReport) {
+func RenderFailure(err error) (int, string) {
 	var applyErr *ApplyError
 	if errors.As(err, &applyErr) {
-		return http.StatusBadGateway, applyErr.message, &applyErr.report
+		// A failed apply answers with its message; the routes add the rollback
+		// report to the body themselves.
+		return http.StatusBadGateway, applyErr.message
 	}
 
 	var answer *answerError
 	if errors.As(err, &answer) {
-		return answer.status, answer.message, nil
+		return answer.status, answer.message
 	}
 
 	switch {
 	case errors.Is(err, ErrHubNotConfigured):
 		// A steady state of a plugin run on its own, so it is answered rather than
 		// logged: a plugin that logs on every poll is a plugin nobody reads.
-		return http.StatusServiceUnavailable, "hub not configured", nil
+		return http.StatusServiceUnavailable, "hub not configured"
 	case errors.Is(err, errStore):
 		// The plugin's own database: neither the hub's answer nor the caller's
 		// fault. The text names the query and the directory, never a credential.
 		log.Printf("api: %v", err)
-		return http.StatusInternalServerError, "install store unavailable", nil
+		return http.StatusInternalServerError, "install store unavailable"
 	case errors.Is(err, errSettings):
 		// The same answer for the settings table in that same database.
 		log.Printf("api: %v", err)
-		return http.StatusInternalServerError, "settings store unavailable", nil
+		return http.StatusInternalServerError, "settings store unavailable"
 	default:
 		// Anything else came from the hub. A 403 is the hub working and saying this
 		// caller may not see it, which is the caller's answer, not a failure to hide;
@@ -464,7 +447,7 @@ func RenderFailure(err error) (status int, message string, report *setup.ApplyRe
 		var statusErr *hub.StatusError
 		if errors.As(err, &statusErr) && statusErr.Code == http.StatusForbidden {
 			log.Printf("api: hub refused the caller (%d)", statusErr.Code)
-			return http.StatusForbidden, "forbidden", nil
+			return http.StatusForbidden, "forbidden"
 		}
 		if errors.As(err, &statusErr) {
 			// The status is the whole of it: a hub error's text names the path, and
@@ -474,7 +457,7 @@ func RenderFailure(err error) (status int, message string, report *setup.ApplyRe
 		} else {
 			log.Printf("api: hub did not answer")
 		}
-		return http.StatusBadGateway, "hub unavailable", nil
+		return http.StatusBadGateway, "hub unavailable"
 	}
 }
 

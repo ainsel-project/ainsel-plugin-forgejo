@@ -8,14 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/forge"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/hub"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/setup"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/store"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 )
 
@@ -29,6 +27,12 @@ const defaultWorkWindow = 30 * 24 * time.Hour
 // console cannot mistake "nothing was read" for "nothing happened".
 var ErrHubNotConfigured = errors.New("api: no hub is configured")
 
+// NoGroupsObservedReason is the reason the work and live answers carry when the plugin
+// observes no AInsel groups: an empty answer is not an error, and a page that was empty
+// because nothing was ever configured says so in words the UI can show, rather than reading
+// like a quiet month.
+const NoGroupsObservedReason = "no AInsel groups are observed yet — add groups in the plugin's Settings to see its work"
+
 // errStore marks a failure of the plugin's own install store. It matters because it is the
 // one failure on this path that is neither the hub's answer nor the caller's fault, and gets
 // an answer of its own rather than a 502 that blames a hub that is fine.
@@ -40,41 +44,65 @@ var errStore = errors.New("api: install store")
 // wrong service.
 var errSettings = errors.New("api: settings store")
 
+// GroupSource says which AInsel groups the plugin observes: the group NAMES whose agents'
+// work the read path shows. It is called on every request, so a change to the list applies
+// at once, without a restart.
+type GroupSource interface {
+	ObservedGroups(ctx context.Context) ([]string, error)
+}
+
+// RoleOf reads the role off an agent's display name: a name that ends with "-refiner",
+// "-developer" or "-reviewer" plays that role, and any other name plays none. The role is
+// the name's suffix and nothing else — the hub has no notion of a role, and an agent that
+// was renamed without the suffix keeps its runs with an empty role rather than being
+// dropped.
+func RoleOf(agentName string) string {
+	for _, role := range []string{"refiner", "developer", "reviewer"} {
+		if strings.HasSuffix(agentName, "-"+role) {
+			return role
+		}
+	}
+	return ""
+}
+
 // WorkService is the plugin's read path to the work AInsel did on Forgejo: the runs the hub
-// recorded for this plugin's connectors, grouped into the issues and pull requests they were
-// about, each with the page on the forge a reader can open.
+// recorded for the agents of the observed groups, grouped into the issues and pull requests
+// they were about, each with the page on the forge a reader can open.
 //
 // It is shared by design: the API routes in this package and the MCP tools both ask it the
-// same questions, and neither talks to the hub or to the install store on its own. Every
-// method is called as the caller on the context (hub.WithCredential) — the hub then answers
-// with exactly what that caller may see. There is no background read here: showing a caller
-// work nobody asked for is not what these routes are for.
+// same questions, and neither talks to the hub on its own. Every method is called as the
+// caller on the context (hub.WithCredential) — the hub then answers with exactly what that
+// caller may see, including the agent list: a caller who cannot read an observed group is
+// not handed its agents, so that group's runs are simply absent rather than a failed page.
+// There is no background read here: showing a caller work nobody asked for is not what these
+// routes are for.
 type WorkService struct {
 	// hub is the hub to read runs from, or nil when there is no hub to read from —
 	// which every method answers with ErrHubNotConfigured rather than with an empty
 	// list that would read like a quiet month.
 	hub hub.Client
 
-	// store is what says which connectors are this plugin's work, and which role each
-	// agent plays.
-	store *store.Store
+	// subjects is where the subjects of already-read events are kept, so an event
+	// is fetched from the hub at most once. Nil means there is no cache.
+	subjects hub.SubjectCache
 
-	// base is the fallback Forgejo address every issue, pull and repository link
-	// is built from — the one configured for the plugin (FORGEJO_BASE_URL). Each
-	// install names its own address, and the links are built from that; this is
-	// what an install whose row carries no address (or a plugin whose instance
-	// list came from the env var alone) still links against.
+	// base is the Forgejo address every issue, pull and repository link is built
+	// from — the one configured for the plugin (FORGEJO_BASE_URL). Every run of
+	// an observed group links on it.
 	base string
+
+	// groups says which AInsel groups are observed, read on every request.
+	groups GroupSource
 
 	// now is the clock the default window is measured against. A field so a test can
 	// name the moment instead of waiting for one.
 	now func() time.Time
 }
 
-// NewWorkService builds the read path: the hub to ask, the installs that say which work is
-// this plugin's, and the Forgejo the links point at.
-func NewWorkService(h hub.Client, s *store.Store, base string) *WorkService {
-	return &WorkService{hub: h, store: s, base: base, now: time.Now}
+// NewWorkService builds the read path: the hub to ask, the subject cache to read events
+// through, the Forgejo the links point at, and the source of the observed group names.
+func NewWorkService(h hub.Client, subjects hub.SubjectCache, base string, groups GroupSource) *WorkService {
+	return &WorkService{hub: h, subjects: subjects, base: base, groups: groups, now: time.Now}
 }
 
 // Filter narrows a Work read. An empty field names no filter rather than an empty value.
@@ -116,24 +144,30 @@ type InvocationWork struct {
 	SiblingsCostKnown bool
 }
 
-// baseFor resolves the Forgejo address one run's links are built from: the
-// address of the install whose connector received the run, falling back to the
-// plugin's configured address when no install names one — so a run is linked on
-// the forge it happened on, not on whichever host the environment named.
-func baseFor(installs []setup.Install, fallback string) func(work.Run) string {
-	byConnector := make(map[string]string, len(installs))
-	for _, in := range installs {
-		if in.ConnectorID == "" || in.BaseURL == "" {
-			continue
-		}
-		byConnector[in.ConnectorID] = in.BaseURL
+// linkBase is the Forgejo address one run's links are built from: the plugin's configured
+// address, the one every run of an observed group is linked on.
+func (s *WorkService) linkBase(work.Run) string {
+	return s.base
+}
+
+// observedGroups is the source's answer, or nil when there is no source — a plugin with
+// no source observes nothing.
+func (s *WorkService) observedGroups(ctx context.Context) ([]string, error) {
+	if s.groups == nil {
+		return nil, nil
 	}
-	return func(r work.Run) string {
-		if base, ok := byConnector[r.Connector]; ok {
-			return base
-		}
-		return fallback
+	return s.groups.ObservedGroups(ctx)
+}
+
+// emptyReason is the reason an empty work or live answer carries: the one moment an empty
+// answer is not about a quiet month but about nothing being observed yet. An observed
+// group with no runs is still an empty answer with no reason.
+func (s *WorkService) emptyReason(ctx context.Context) string {
+	groups, err := s.observedGroups(ctx)
+	if err != nil || len(groups) > 0 {
+		return ""
 	}
+	return NoGroupsObservedReason
 }
 
 // Now returns the runs that are still going, newest first — queued and running, which is what
@@ -152,21 +186,19 @@ func (s *WorkService) activeSince(ctx context.Context, since time.Time) ([]NowRu
 	}
 	// The now page shows work that has not finished: there is no cost to show on it, so
 	// the token metrics are not read for it.
-	runs, installs, err := s.runs(ctx, since, false)
+	runs, err := s.runs(ctx, since, false)
 	if err != nil {
 		return nil, err
 	}
-	linkBase := baseFor(installs, s.base)
 
 	out := make([]NowRun, 0, len(runs))
 	for _, r := range work.Active(runs) {
-		base := linkBase(r)
-		nr := NowRun{Run: r, URL: forge.SubjectURL(base, r.Subject)}
+		nr := NowRun{Run: r, URL: forge.SubjectURL(s.base, r.Subject)}
 		// The issue a pull request is closing is worth a link of its own on the
 		// Now page: the pull is the work, the issue is the reason.
 		if r.Subject.Kind == forge.KindPull {
 			if number, ok := work.LinkedIssue(r.Subject.Title, r.Subject.Branch, r.Subject.Body); ok {
-				nr.IssueURL = forge.IssueURL(base, r.Subject.Repo, number)
+				nr.IssueURL = forge.IssueURL(s.base, r.Subject.Repo, number)
 			}
 		}
 		out = append(out, nr)
@@ -188,7 +220,7 @@ func (s *WorkService) Work(ctx context.Context, f Filter) ([]work.RepoGroup, err
 		since = s.now().Add(-defaultWorkWindow)
 	}
 
-	runs, installs, err := s.runs(ctx, since, true)
+	runs, err := s.runs(ctx, since, true)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +228,7 @@ func (s *WorkService) Work(ctx context.Context, f Filter) ([]work.RepoGroup, err
 		runs = runsOfAgent(runs, f.Agent)
 	}
 
-	groups := work.BuildWithBase(runs, baseFor(installs, s.base))
+	groups := work.BuildWithBase(runs, s.linkBase)
 	if f.Repo != "" {
 		groups = groupsWithRepo(groups, f.Repo)
 	}
@@ -245,23 +277,23 @@ func (s *WorkService) AgentWork(ctx context.Context, agent string) ([]work.Item,
 }
 
 // InvocationWork returns the item a run belongs to and what the item's other runs have cost.
-// It returns nil, with no error, when the run is not in this plugin's work: it belongs to
-// another connector's forge, or its event carried no subject, and either way there is nothing
-// here to say what it was about.
+// It returns nil, with no error, when the run is not in this plugin's work: its agent is in
+// no observed group, or its event carried no subject, and either way there is nothing here to
+// say what it was about.
 func (s *WorkService) InvocationWork(ctx context.Context, id string) (*InvocationWork, error) {
-	runs, installs, err := s.runs(ctx, s.now().Add(-defaultWorkWindow), true)
+	runs, err := s.runs(ctx, s.now().Add(-defaultWorkWindow), true)
 	if err != nil {
 		return nil, err
 	}
 
-	// The run has to be one this plugin's installs received before anything is said
-	// about it: the work list below would drop another connector's run anyway, and
-	// finding it dropped is not the same as never having been asked.
+	// The run has to be one of the observed agents' before anything is said about it:
+	// the work list below would drop another agent's run anyway, and finding it
+	// dropped is not the same as never having been asked.
 	if !holdsRun(runs, id) {
 		return nil, nil
 	}
 
-	for _, g := range work.BuildWithBase(runs, baseFor(installs, s.base)) {
+	for _, g := range work.BuildWithBase(runs, s.linkBase) {
 		for _, it := range readingOrder(g.Items) {
 			if !holdsRun(it.Runs, id) {
 				continue
@@ -281,168 +313,92 @@ func (s *WorkService) InvocationWork(ctx context.Context, id string) (*Invocatio
 
 // -- the reads every answer is built from ---------------------------------------------
 
-// runs reads the runs of this plugin's installs since a moment, and says which role each
-// one's agent plays.
+// runs reads the runs of the observed groups' agents since a moment, each with the display
+// name the hub gave its agent and the role its name's suffix carries.
 //
-// Which connectors to read comes from the install store rather than from the caller: these are
-// the forges the admin set this plugin up on, and the plugin shows no work from a forge it was
-// never installed on — including a forge the caller could otherwise see on their own. Which
-// agents to read comes from the same rows: the plugin's work is these agents' work, and the hub
-// can read one agent's invocations instead of every agent's.
+// Which agents to read comes from the observed groups: the hub's agent list — read as the
+// caller, so a group the caller cannot read contributes no agents and its runs are simply
+// absent — is filtered by the observed group NAMES, and the hub is asked for each named
+// agent's invocations rather than every agent's. An agent with no role suffix is kept: its
+// runs are work too, shown with an empty role.
 //
 // costs says whether the answer is a page that shows what a run cost. A page that does not —
 // the now page — asks for no costs and the hub's metrics endpoint is never called.
-//
-// The installs come back with the runs because the links are built from them: each run's
-// connector names the install, and the install names the Forgejo the run's pages live on.
-func (s *WorkService) runs(ctx context.Context, since time.Time, costs bool) ([]work.Run, []setup.Install, error) {
+func (s *WorkService) runs(ctx context.Context, since time.Time, costs bool) ([]work.Run, error) {
 	if s.hub == nil {
-		return nil, nil, ErrHubNotConfigured
+		return nil, ErrHubNotConfigured
 	}
 
-	// One read of the installs: their connectors are the set to read runs for — the
-	// same set store.ConnectorIDs answers with — and their agents are what says which
-	// role a run's agent was playing.
-	installs, err := s.installs(ctx)
+	observed, err := s.observedGroups(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("api: observed groups: %w", err)
 	}
-	connectors := connectorsOf(installs)
-	if len(connectors) == 0 {
-		// No install, no forge, and nothing to ask the hub about: an empty answer
-		// that asked for nothing, rather than an error.
-		return []work.Run{}, installs, nil
-	}
-
-	// The install store is also the subject cache the page reads through: an event's
-	// subject was derived once and lives here now, so the hub is asked only for the
-	// events this store has never seen. The interface is named only over a store that
-	// is there — a nil *store.Store in a non-nil interface would hand Runs a cache
-	// that panics the moment it is asked anything.
-	var cache hub.SubjectCache
-	if s.store != nil {
-		cache = s.store
+	if len(observed) == 0 {
+		// Nothing observed, nothing to ask the hub about: an empty answer that
+		// asked for nothing, rather than an error.
+		return []work.Run{}, nil
 	}
 
-	runs, err := s.hub.Runs(ctx, hub.RunsQuery{
-		Connectors: connectors,
-		Agents:     agentsOf(installs),
-		Since:      since,
-		Costs:      costs,
-		Cache:      cache,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	// The hub has no notion of a role — it knows agents — so the install that names
-	// an agent is what says whether it was refining, developing or reviewing (ruling
-	// R18).
-	roles := rolesOf(installs)
-	names := s.agentNames(ctx)
-	for i := range runs {
-		if role, ok := roles[runs[i].Agent]; ok {
-			runs[i].Role = role
-		}
-		// The page shows an agent by the name an admin gave it, not by the hub's id. A
-		// hub that will not list agents leaves the id: cosmetic, never a failed page.
-		runs[i].AgentName = runs[i].Agent
-		if name := names[runs[i].Agent]; name != "" {
-			runs[i].AgentName = name
-		}
-	}
-	return runs, installs, nil
-}
-
-// agentNames maps agent ids to display names, read once per page from the hub's agent
-// list. A refused or failed read answers an empty map.
-func (s *WorkService) agentNames(ctx context.Context) map[string]string {
+	// The agent list is read as the caller: the hub hands back only the agents of
+	// the groups this caller may read, so filtering it by the observed group names
+	// skips an unreadable group without a refusal of the whole page.
 	refs, err := s.hub.ListAgents(ctx)
 	if err != nil {
-		log.Printf("api: work: agent names: %v", err)
-		return map[string]string{}
+		return nil, err
 	}
-	out := make(map[string]string, len(refs))
-	for _, r := range refs {
-		if r.Name != "" {
-			out[r.ID] = r.Name
+	wanted := make(map[string]bool, len(observed))
+	for _, name := range observed {
+		wanted[name] = true
+	}
+	var agents []string
+	names := make(map[string]string, len(refs))
+	seen := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		if ref.ID == "" || !wanted[ref.GroupName] || seen[ref.ID] {
+			continue
+		}
+		seen[ref.ID] = true
+		agents = append(agents, ref.ID)
+		if ref.Name != "" {
+			names[ref.ID] = ref.Name
 		}
 	}
-	return out
-}
-
-// installs reads what the wizard saved. No installs is no rows, not an error. A
-// retiring row is skipped: its connector and agents are being torn down, so its
-// runs are not work the console can act on.
-func (s *WorkService) installs(ctx context.Context) ([]setup.Install, error) {
-	if s.store == nil {
-		return nil, nil
+	if len(agents) == 0 {
+		return []work.Run{}, nil
 	}
-	installs, err := s.store.List(ctx)
+	sort.Strings(agents)
+
+	runs, err := s.hub.Runs(ctx, hub.RunsQuery{
+		Agents: agents,
+		Since:  since,
+		Costs:  costs,
+		Cache:  s.subjects,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errStore, err)
+		return nil, err
 	}
-	visible := installs[:0]
-	for _, in := range installs {
-		if in.Retiring {
+
+	// The hub has no notion of a role: a run's role is the suffix of its agent's
+	// display name. The page shows an agent by the name the hub gave it, not by the
+	// hub's id — an agent the list does not name keeps its id. A run the hub handed
+	// back twice is answered once: an invocation id is the run's identity, and a run
+	// counted twice would be work counted twice.
+	seenRun := make(map[string]bool, len(runs))
+	out := make([]work.Run, 0, len(runs))
+	for _, r := range runs {
+		if r.ID == "" || seenRun[r.ID] {
 			continue
 		}
-		visible = append(visible, in)
-	}
-	return visible, nil
-}
-
-// connectorsOf names each connector the installs point at once, and names nothing for an
-// install that has no connector yet.
-func connectorsOf(installs []setup.Install) []string {
-	var out []string
-	seen := make(map[string]bool, len(installs))
-	for _, in := range installs {
-		if in.ConnectorID == "" || seen[in.ConnectorID] {
-			continue
+		seenRun[r.ID] = true
+		if name, ok := names[r.Agent]; ok {
+			r.AgentName = name
+		} else {
+			r.AgentName = r.Agent
 		}
-		seen[in.ConnectorID] = true
-		out = append(out, in.ConnectorID)
+		r.Role = RoleOf(r.AgentName)
+		out = append(out, r)
 	}
-	return out
-}
-
-// agentsOf names each agent the installs' roles point at once, sorted so the read scope a
-// caller asks for does not depend on the order a map happened to iterate in. An install
-// that has not been given an agent for a role yet names nothing: there is no agent whose
-// invocations to read.
-func agentsOf(installs []setup.Install) []string {
-	var out []string
-	seen := make(map[string]bool, len(installs))
-	for _, in := range installs {
-		for _, st := range in.Roles {
-			if st.AgentID == "" || seen[st.AgentID] {
-				continue
-			}
-			seen[st.AgentID] = true
-			out = append(out, st.AgentID)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// rolesOf maps each agent's name to the role the install gives it. An agent named by two
-// installs keeps the first one's role: installs are read in slug order, so the answer at least
-// does not change between calls.
-func rolesOf(installs []setup.Install) map[string]string {
-	roles := make(map[string]string)
-	for _, in := range installs {
-		for role, st := range in.Roles {
-			if st.AgentID == "" {
-				continue
-			}
-			if _, ok := roles[st.AgentID]; !ok {
-				roles[st.AgentID] = string(role)
-			}
-		}
-	}
-	return roles
+	return out, nil
 }
 
 // -- the shapes the answers are read out of --------------------------------------------

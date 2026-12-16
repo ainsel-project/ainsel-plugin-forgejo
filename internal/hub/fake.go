@@ -230,21 +230,19 @@ type UpdatedPersona struct {
 	Text string
 }
 
-// Runs answers with the seeded runs whose connector the caller named and whose start
-// falls in the caller's window — Start at or after since, with a zero since asking for
-// the whole history. The filters are not decoration: they are what make a test of the
-// work list prove that a caller who named one forge sees one forge's runs, and a caller
-// who asked for recent work does not get work from before the question was asked.
+// Runs answers with the seeded runs whose agent the caller named, whose connector the
+// caller named (when it named one), and whose start falls in the caller's window — Start
+// at or after since, with a zero since asking for the whole history. The filters are not
+// decoration: they are what make a test of the work list prove that a caller who asked
+// for one agent's runs does not get another's, and a caller who asked for recent work
+// does not get work from before the question was asked.
 //
-// Naming no connector answers with nothing, as the real client does — there is no forge
-// to read, and "everything the hub has" is not the same answer. Naming no agent answers
-// with nothing for the same reason: the real client reads no invocation at all.
-//
-// Agents names which agents' invocations the real client reads, which this fake cannot
-// represent — its seeds are finished runs, not invocations, and a run's Agent is the
-// name the hub gave it — so it is recorded and left to the test to assert on. Costs
-// names whether the real client reads the metrics endpoint: a seeded run carries its own
-// cost either way.
+// The real client reads each named agent's invocations from the hub, which filters by
+// agent; this fake filters its seeds the same way, so a page that asks for the observed
+// agents' runs is answered with exactly those. Naming no agent answers with nothing, as
+// the real client does. Naming no connector keeps every run of the named agents: the work
+// read path names agents, not connectors. Costs names whether the real client reads the
+// metrics endpoint: a seeded run carries its own cost either way.
 func (f *Fake) Runs(_ context.Context, q RunsQuery) ([]work.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -255,13 +253,20 @@ func (f *Fake) Runs(_ context.Context, q RunsQuery) ([]work.Run, error) {
 		return nil, nil
 	}
 
+	wantAgent := make(map[string]bool, len(q.Agents))
+	for _, id := range q.Agents {
+		wantAgent[id] = true
+	}
 	want := make(map[string]bool, len(q.Connectors))
 	for _, id := range q.Connectors {
 		want[id] = true
 	}
 	var out []work.Run
 	for _, run := range f.SeedRuns {
-		if !want[run.Connector] {
+		if !wantAgent[run.Agent] {
+			continue
+		}
+		if len(want) > 0 && !want[run.Connector] {
 			continue
 		}
 		if !q.Since.IsZero() && run.Start.Before(q.Since) {

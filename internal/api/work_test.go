@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/hub"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/setup"
 )
 
 // The credential the hub would have forwarded. It is a token: TestWorkRoutesCallTheHubWithThe
@@ -56,9 +55,9 @@ type decodedGroup struct {
 	CostKnown bool          `json:"costKnown"`
 }
 
-// testHandler builds the routes over the given hub client and installs.
-func testHandler(t *testing.T, client hub.Client, installs ...setup.Install) http.Handler {
-	return NewWork(NewWorkService(client, testStore(t, installs...), testBase))
+// testHandler builds the routes over the given hub client and observed-groups source.
+func testHandler(t *testing.T, client hub.Client, groups GroupSource) http.Handler {
+	return NewWork(NewWorkService(client, testStore(t), testBase, groups))
 }
 
 // doGet issues a GET the way the hub proxy would: with the credential it forwarded on the
@@ -118,14 +117,14 @@ func TestWorkRoutesRefuseARequestWithNoCaller(t *testing.T) {
 		"/api/now",
 		"/api/work",
 		"/api/work/acme/apps/12",
-		"/api/agents/forgejo-developer/work",
+		"/api/agents/a-developer/work",
 		"/api/invocations/inv-1/work",
 	}
 
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			spy := newSpy()
-			h := testHandler(t, spy, appsInstall())
+			h := testHandler(t, spy, groupList(groupApps))
 
 			rec := doGet(t, h, target, "")
 			wantError(t, rec, http.StatusUnauthorized, "missing credential")
@@ -147,14 +146,14 @@ func TestWorkRoutesCallTheHubWithTheCallersCredential(t *testing.T) {
 		"/api/now",
 		"/api/work",
 		"/api/work/acme/apps/12",
-		"/api/agents/forgejo-developer/work",
+		"/api/agents/a-developer/work",
 		"/api/invocations/inv-1/work",
 	}
 
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			spy := newSpy()
-			h := testHandler(t, spy, appsInstall())
+			h := testHandler(t, spy, groupList(groupApps))
 
 			rec := doGet(t, h, target, testCredential)
 			if rec.Code != http.StatusOK {
@@ -173,7 +172,7 @@ func TestWorkRoutesCallTheHubWithTheCallersCredential(t *testing.T) {
 // TestWorkRoutesAreGetOnly keeps 404 and 405 meaning different things: the paths are mounted,
 // the method is not.
 func TestWorkRoutesAreGetOnly(t *testing.T) {
-	h := testHandler(t, newSpy(), appsInstall())
+	h := testHandler(t, newSpy(), groupList(groupApps))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/work", nil)
 	rec := httptest.NewRecorder()
@@ -190,7 +189,7 @@ func TestWorkRoutesAreGetOnly(t *testing.T) {
 // TestNoHubIsNotReportedAsNoWork is the standalone answer: a plugin with no hub says so,
 // instead of serving an empty work list that reads like a quiet month.
 func TestNoHubIsNotReportedAsNoWork(t *testing.T) {
-	h := testHandler(t, nil, appsInstall())
+	h := testHandler(t, nil, groupList(groupApps))
 
 	rec := doGet(t, h, "/api/work", testCredential)
 	wantError(t, rec, http.StatusServiceUnavailable, "hub not configured")
@@ -200,7 +199,7 @@ func TestNoHubIsNotReportedAsNoWork(t *testing.T) {
 // with the page it links to, durations in milliseconds, and a cost that is null rather than
 // zero whenever the money was never measured.
 func TestWorkRouteServesGroupedWork(t *testing.T) {
-	h := testHandler(t, newSpy(), appsInstall())
+	h := testHandler(t, newSpy(), groupList(groupApps))
 
 	rec := doGet(t, h, "/api/work", testCredential)
 	res := decode[struct {
@@ -281,7 +280,7 @@ func TestWorkRouteServesGroupedWork(t *testing.T) {
 // TestNowRouteServesRunsWithTheirPages checks the Now page's body: the runs that have not
 // finished, each with its page, and the issue page too for a run on a pull request.
 func TestNowRouteServesRunsWithTheirPages(t *testing.T) {
-	h := testHandler(t, newSpy(), appsInstall())
+	h := testHandler(t, newSpy(), groupList(groupApps))
 
 	rec := doGet(t, h, "/api/now", testCredential)
 	res := decode[struct {
@@ -316,7 +315,7 @@ func TestNowRouteServesRunsWithTheirPages(t *testing.T) {
 // TestItemRouteServesOneThread covers the drill-down: the thread, a number nobody ran on, and
 // a number that is not a number.
 func TestItemRouteServesOneThread(t *testing.T) {
-	h := testHandler(t, newSpy(), appsInstall())
+	h := testHandler(t, newSpy(), groupList(groupApps))
 
 	t.Run("issue", func(t *testing.T) {
 		rec := doGet(t, h, "/api/work/acme/apps/12", testCredential)
@@ -363,9 +362,9 @@ func TestItemRouteServesOneThread(t *testing.T) {
 
 // TestAgentWorkRouteServesTheAgentsThreads is the agent slot's route.
 func TestAgentWorkRouteServesTheAgentsThreads(t *testing.T) {
-	h := testHandler(t, newSpy(), appsInstall())
+	h := testHandler(t, newSpy(), groupList(groupApps))
 
-	rec := doGet(t, h, "/api/agents/forgejo-developer/work", testCredential)
+	rec := doGet(t, h, "/api/agents/a-developer/work", testCredential)
 	res := decode[struct {
 		Items []decodedItem `json:"items"`
 	}](t, rec)
@@ -395,7 +394,7 @@ func TestAgentWorkRouteServesTheAgentsThreads(t *testing.T) {
 // TestInvocationWorkRouteServesTheItemAndItsSiblings is the invocation slot's route: the
 // thread a run was about and what its siblings have cost.
 func TestInvocationWorkRouteServesTheItemAndItsSiblings(t *testing.T) {
-	h := testHandler(t, newSpy(), appsInstall())
+	h := testHandler(t, newSpy(), groupList(groupApps))
 
 	rec := doGet(t, h, "/api/invocations/inv-1/work", testCredential)
 	res := decode[struct {
@@ -438,7 +437,7 @@ func TestInvocationWorkRouteServesTheItemAndItsSiblings(t *testing.T) {
 // a console that asks for "week" and gets a month has been told a lie about its own question.
 func TestWorkRouteRejectsABadSince(t *testing.T) {
 	spy := newSpy()
-	h := testHandler(t, spy, appsInstall())
+	h := testHandler(t, spy, groupList(groupApps))
 
 	for _, bad := range []string{"week", "30", "-7d", "7x", ""} {
 		rec := doGet(t, h, "/api/work?since="+bad, testCredential)
@@ -479,7 +478,7 @@ func TestWorkRoutePassesTheHubsAnswersThrough(t *testing.T) {
 	t.Run("forbidden", func(t *testing.T) {
 		spy := newSpy()
 		spy.err = &hub.StatusError{Code: http.StatusForbidden}
-		h := testHandler(t, spy, appsInstall())
+		h := testHandler(t, spy, groupList(groupApps))
 
 		rec := doGet(t, h, "/api/work", testCredential)
 		wantError(t, rec, http.StatusForbidden, "forbidden")
@@ -491,7 +490,7 @@ func TestWorkRoutePassesTheHubsAnswersThrough(t *testing.T) {
 	t.Run("a hub that did not answer", func(t *testing.T) {
 		spy := newSpy()
 		spy.err = &hub.StatusError{Code: http.StatusInternalServerError}
-		h := testHandler(t, spy, appsInstall())
+		h := testHandler(t, spy, groupList(groupApps))
 
 		rec := doGet(t, h, "/api/work", testCredential)
 		wantError(t, rec, http.StatusBadGateway, "hub unavailable")
@@ -500,7 +499,7 @@ func TestWorkRoutePassesTheHubsAnswersThrough(t *testing.T) {
 	t.Run("a hub that could not be reached", func(t *testing.T) {
 		spy := newSpy()
 		spy.err = errors.New("hub is not answering")
-		h := testHandler(t, spy, appsInstall())
+		h := testHandler(t, spy, groupList(groupApps))
 
 		rec := doGet(t, h, "/api/now", testCredential)
 		wantError(t, rec, http.StatusBadGateway, "hub unavailable")
@@ -508,4 +507,57 @@ func TestWorkRoutePassesTheHubsAnswersThrough(t *testing.T) {
 			t.Errorf("the body carries the credential: %s", rec.Body.String())
 		}
 	})
+}
+
+// TestNoGroupsRouteServesEmptyWithReason is the route half of the no-groups rule: with no
+// observed groups the work and live routes answer 200 with an empty list and a reason the
+// UI can show — not an error, and not a hub read at all.
+func TestNoGroupsRouteServesEmptyWithReason(t *testing.T) {
+	spy := newSpy()
+	h := testHandler(t, spy, &fakeGroups{})
+
+	rec := doGet(t, h, "/api/work", testCredential)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
+	}
+	var res struct {
+		Repos  []decodedGroup `json:"repos"`
+		Reason string         `json:"reason"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if len(res.Repos) != 0 {
+		t.Errorf("repos = %+v, want none", res.Repos)
+	}
+	if res.Reason != NoGroupsObservedReason {
+		t.Errorf("reason = %q, want %q", res.Reason, NoGroupsObservedReason)
+	}
+
+	rec = doGet(t, h, "/api/now", testCredential)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("now status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
+	}
+	var nowRes struct {
+		Runs   []decodedRun `json:"runs"`
+		Reason string       `json:"reason"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &nowRes); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if len(nowRes.Runs) != 0 || nowRes.Reason != NoGroupsObservedReason {
+		t.Errorf("now = %+v, want no runs and the reason", nowRes)
+	}
+
+	if len(spy.Calls) != 0 {
+		t.Errorf("the hub was called with %+v, want no call at all", spy.Calls)
+	}
+
+	// With groups observed, the reason is absent: an empty answer then means a
+	// quiet month, not a missing configuration.
+	h2 := testHandler(t, newSpy(), groupList(groupApps))
+	rec = doGet(t, h2, "/api/work", testCredential)
+	if strings.Contains(rec.Body.String(), `"reason"`) {
+		t.Errorf("body carries a reason with groups observed: %s", rec.Body.String())
+	}
 }

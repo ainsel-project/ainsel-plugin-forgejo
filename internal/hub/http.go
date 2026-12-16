@@ -1154,13 +1154,12 @@ type invocationTask struct {
 // issue or pull request it was about, and — when the query asks for costs — the token metrics
 // for what it cost.
 //
-// Both halves of the scope are the plugin's own rather than the hub's whole story. The
-// connector list is what makes this the work of one forge rather than of every install:
-// nothing here shows a run the plugin's own connectors did not receive. The agent list is what
-// makes it this install's agents' work: the hub is asked for each named agent's invocations,
-// so a plugin with three agents reads three filtered pages instead of every invocation the hub
-// holds, most of which it would throw away. A query naming no connector or no agent names
-// nothing to read and asks the hub nothing.
+// Both halves of the scope are the caller's own rather than the hub's whole story. The
+// agent list is what makes it these agents' work: the hub is asked for each named agent's
+// invocations, so a page reads one filtered read per agent instead of every invocation the
+// hub holds, most of which it would throw away. A connector list, when one is named, keeps
+// only the runs whose event came from those connectors; naming none keeps every run of the
+// named agents. A query naming no agent names nothing to read and asks the hub nothing.
 //
 // The events behind the runs are read in parallel, and the cost metrics alongside them: one
 // page is 200 runs, and a page that waits for each read in turn is a page that takes as long
@@ -1171,7 +1170,7 @@ func (c *HTTPClient) Runs(ctx context.Context, q RunsQuery) ([]work.Run, error) 
 		want[id] = true
 	}
 	agents := uniqueIDs(q.Agents)
-	if len(want) == 0 || len(agents) == 0 {
+	if len(agents) == 0 {
 		return []work.Run{}, nil
 	}
 
@@ -1187,7 +1186,7 @@ func (c *HTTPClient) Runs(ctx context.Context, q RunsQuery) ([]work.Run, error) 
 	eventIDs := make([]string, 0, len(invocations))
 	seenEvent := make(map[string]bool, len(invocations))
 	for _, inv := range invocations {
-		if !want[inv.Connector] {
+		if len(want) > 0 && !want[inv.Connector] {
 			continue
 		}
 		kept = append(kept, inv)

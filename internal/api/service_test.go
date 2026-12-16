@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 	"errors"
-	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +15,7 @@ import (
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 )
 
-// The Forgejo the service is pointed at, and the two repositories its installs have
+// The Forgejo the service is pointed at, and the repositories its observed agents have
 // worked on. Expected URLs are written out in full from these rather than rebuilt with
 // the helpers that produce them, so a change to the URL shape fails here.
 const (
@@ -23,7 +23,17 @@ const (
 	appsRepo    = "acme/apps"
 	otherRepo   = "acme/other"
 	otherForge  = "someone/else"
+	secretRepo  = "secret/stash"
 	connectorID = "c-1"
+)
+
+// The groups the fixtures observe and the ones they do not: g-apps holds the three
+// role agents the fixture runs are named after, g-secret holds the agent no observed
+// answer may contain.
+const (
+	groupApps   = "g-apps"
+	groupOther  = "g-other"
+	groupSecret = "g-secret"
 )
 
 // day is the date the fixture runs hang off; the times below read as clock times on it.
@@ -50,85 +60,89 @@ func pullOf(repo string, number int, title, branch string) forge.Subject {
 	return forge.Subject{Repo: repo, Number: number, Kind: forge.KindPull, Title: title, Branch: branch}
 }
 
-// appsInstall is the install the fixtures are read under: one connector and the three role
-// agents the fixture runs are named after.
-func appsInstall() setup.Install {
-	return setup.Install{
-		Slug:        "apps",
-		GroupID:     "g-1",
-		BaseURL:     testBase,
-		ConnectorID: connectorID,
-		Roles: map[setup.Role]setup.RoleState{
-			setup.RoleRefiner: {
-				AgentID:  "forgejo-refiner",
-				BotLogin: "ainsel-refiner",
-			},
-			setup.RoleDeveloper: {
-				AgentID:  "forgejo-developer",
-				BotLogin: "ainsel-developer",
-			},
-			setup.RoleReviewer: {
-				AgentID:  "forgejo-reviewer",
-				BotLogin: "ainsel-reviewer",
-			},
-		},
-		ExcludeLabel: "do-not-refine",
+// fixtureAgents is the agent list the hub answers with, read as the caller: the three
+// role agents of g-apps — their display names carry the role suffix the read path reads
+// the role off — and one agent in a group nobody observes.
+func fixtureAgents() []hub.Ref {
+	return []hub.Ref{
+		{ID: "a-refiner", Name: "apps-refiner", GroupName: groupApps},
+		{ID: "a-developer", Name: "apps-developer", GroupName: groupApps},
+		{ID: "a-reviewer", Name: "apps-reviewer", GroupName: groupApps},
+		{ID: "a-outsider", Name: "outsider-bot", GroupName: groupSecret},
 	}
 }
 
-// fixtureRuns are the runs the hub answers with for the installed connector: two on issue
-// #12, two on the pull request that closes it (one of them still running and unpriced), one
-// queued on another repository, one whose event carried no subject, and one on a connector
-// no install points at — which is the run the work list must never see.
+// fixtureRuns are the runs the hub answers with for the observed agents: two on issue
+// #12, two on the pull request that closes it (one of them still running and unpriced),
+// one queued on another repository, one whose event carried no subject, and one on an
+// agent no observed group names — which is the run the work list must never see.
 func fixtureRuns() []work.Run {
 	return []work.Run{
 		{
-			ID: "inv-1", Agent: "forgejo-refiner", Status: "success", Connector: connectorID,
+			ID: "inv-1", Agent: "a-refiner", Status: "success", Connector: connectorID,
 			Start: at(9, 0), End: ending(at(9, 30)), CostUSD: 0.25, CostKnown: true,
 			Subject: issueOf(appsRepo, 12, "Search the word list"),
 		},
 		{
-			ID: "inv-2", Agent: "forgejo-developer", Status: "success", Connector: connectorID,
+			ID: "inv-2", Agent: "a-developer", Status: "success", Connector: connectorID,
 			Start: at(10, 0), End: ending(at(11, 0)), CostUSD: 1.5, CostKnown: true,
 			Subject: pullOf(appsRepo, 34, "feat(#12): search the word list", "feat/12-word-list"),
 		},
 		{
 			// Running, and older than the seven days AInsel's token metrics reach
 			// back, so its cost is unknown rather than zero.
-			ID: "inv-3", Agent: "forgejo-reviewer", Status: "running", Connector: connectorID,
+			ID: "inv-3", Agent: "a-reviewer", Status: "running", Connector: connectorID,
 			Start:   at(12, 0),
 			Subject: pullOf(appsRepo, 34, "feat(#12): search the word list", "feat/12-word-list"),
 		},
 		{
-			ID: "inv-4", Agent: "forgejo-developer", Status: "success", Connector: connectorID,
+			ID: "inv-4", Agent: "a-developer", Status: "success", Connector: connectorID,
 			Start: at(13, 0), End: ending(at(13, 10)), CostUSD: 0.5, CostKnown: true,
 			Subject: issueOf(appsRepo, 12, "Search the word list"),
 		},
 		{
-			ID: "inv-5", Agent: "forgejo-refiner", Status: "queued", Connector: connectorID,
+			ID: "inv-5", Agent: "a-refiner", Status: "queued", Connector: connectorID,
 			Start:   at(14, 0),
 			Subject: issueOf(otherRepo, 3, "Ship it"),
 		},
 		{
 			// The event behind this run was past retention, so nothing says what it
 			// was about and the work list has no page to name.
-			ID: "inv-6", Agent: "forgejo-developer", Status: "success", Connector: connectorID,
+			ID: "inv-6", Agent: "a-developer", Status: "success", Connector: connectorID,
 			Start: at(14, 30), End: ending(at(14, 40)), CostUSD: 0.1, CostKnown: true,
 		},
 		{
-			// Another forge's connector: not this install's work, and not in any
-			// answer below.
-			ID: "inv-7", Agent: "forgejo-developer", Status: "success", Connector: "c-2",
+			// An agent no observed group names: its work is not this plugin's,
+			// even when the hub happens to answer with it.
+			ID: "inv-7", Agent: "a-outsider", Status: "success", Connector: "c-2",
 			Start: at(15, 0), End: ending(at(15, 5)), CostUSD: 9, CostKnown: true,
 			Subject: issueOf(otherForge, 7, "Not ours"),
 		},
 	}
 }
 
+// fakeGroups is the observed-groups source a test hands the service: a fixed list,
+// optionally a failure, and the count of times it was asked.
+type fakeGroups struct {
+	groups []string
+	err    error
+	calls  int
+}
+
+func (g *fakeGroups) ObservedGroups(context.Context) ([]string, error) {
+	g.calls++
+	return g.groups, g.err
+}
+
+// groupList is the fixed observed-groups list, spelled as the interface.
+func groupList(groups ...string) GroupSource {
+	return &fakeGroups{groups: groups}
+}
+
 // spyClient is the fake hub with the two answers a hub.Fake cannot give: the credential a Runs
 // call was made with, and a failure to hand back. The window it was made with is copied off the
-// query for the assertions that read `since`; what else the call asked for — the connectors, the
-// agents, whether costs were read — the embedded fake records itself, in RunsQueries.
+// query for the assertions that read `since`; what else the call asked for — the agents,
+// whether costs were read — the embedded fake records itself, in RunsQueries.
 type spyClient struct {
 	*hub.Fake
 	since time.Time
@@ -150,12 +164,40 @@ func (c *spyClient) Runs(ctx context.Context, q hub.RunsQuery) ([]work.Run, erro
 	return c.Fake.Runs(ctx, q)
 }
 
-// newSpy builds the spy over the fixture runs.
+// newSpy builds the spy over the fixture runs and the fixture agent list.
 func newSpy() *spyClient {
-	return &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns()}}
+	return &spyClient{Fake: &hub.Fake{SeedRuns: fixtureRuns(), Agents: fixtureAgents()}}
+}
+
+// unreadableClient is the fake hub as a caller who cannot read one group sees it: the
+// hub's agent list read as that caller does not carry the unreadable group's agents at
+// all, so the read path's filtering by group name is what skips the group — never a
+// refusal of the whole page.
+type unreadableClient struct {
+	hub.Client
+	unreadable string
+}
+
+var _ hub.Client = (*unreadableClient)(nil)
+
+func (c *unreadableClient) ListAgents(ctx context.Context) ([]hub.Ref, error) {
+	refs, err := c.Client.ListAgents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]hub.Ref, 0, len(refs))
+	for _, ref := range refs {
+		if ref.GroupName == c.unreadable {
+			continue
+		}
+		out = append(out, ref)
+	}
+	return out, nil
 }
 
 // testStore opens a real store in a temporary directory, holding the installs given.
+// The service no longer reads installs from it — only its event_subjects cache is
+// used — but the cache lives in the store, so the tests keep one.
 func testStore(t *testing.T, installs ...setup.Install) *store.Store {
 	t.Helper()
 
@@ -176,12 +218,292 @@ func testStore(t *testing.T, installs ...setup.Install) *store.Store {
 	return st
 }
 
-// testService builds the service every test reads: the fixture hub, one install, the
-// fixture Forgejo.
+// testService builds the service every test reads: the fixture hub, one observed
+// group, the fixture Forgejo.
 func testService(t *testing.T) *WorkService {
 	t.Helper()
-	return NewWorkService(newSpy(), testStore(t, appsInstall()), testBase)
+	return NewWorkService(newSpy(), testStore(t), testBase, groupList(groupApps))
 }
+
+// wantRunQuery is the one Runs query the call under test made, so a test asserts on what the
+// page read rather than only on what it got back.
+func wantRunQuery(t *testing.T, spy *spyClient) hub.RunsQuery {
+	t.Helper()
+	if len(spy.RunsQueries) != 1 {
+		t.Fatalf("Runs was called %d times, want 1", len(spy.RunsQueries))
+	}
+	return spy.RunsQueries[0]
+}
+
+// wantObservedAgents is the read scope every page that reads runs asks the hub for: the
+// three role agents of the observed group, sorted the way the service sorts it so the
+// assertion does not depend on the order a map happened to iterate in.
+var wantObservedAgents = []string{"a-developer", "a-refiner", "a-reviewer"}
+
+// -- the seven contracts of the observation-only read path ------------------------------
+
+// TestRunsFromObservedGroupsOnly is the read path's whole premise: the agents read are
+// the agents of the observed groups, and an agent in a group nobody observes is ignored
+// even when the hub happens to answer with its runs.
+func TestRunsFromObservedGroupsOnly(t *testing.T) {
+	spy := newSpy()
+	// One more observed group that holds no agent, and one agent in a group no
+	// one observes.
+	spy.Agents = append(fixtureAgents(), hub.Ref{ID: "a-secret", Name: "stash-refiner", GroupName: groupSecret})
+	spy.SeedRuns = append(fixtureRuns(), work.Run{
+		ID: "inv-secret", Agent: "a-secret", Status: "success", Connector: "c-3",
+		Start: at(16, 0), End: ending(at(16, 5)), CostUSD: 5, CostKnown: true,
+		Subject: issueOf(secretRepo, 1, "Not observed"),
+	})
+
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps, groupOther))
+
+	groups, err := svc.Work(context.Background(), Filter{})
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	for _, g := range groups {
+		if g.Repo == secretRepo || g.Repo == otherForge {
+			t.Errorf("group %q is work of an agent no observed group names", g.Repo)
+		}
+	}
+	if q := wantRunQuery(t, spy); !slices.Equal(q.Agents, wantObservedAgents) {
+		t.Errorf("Runs asked with agents %+v, want the observed groups' %v", q.Agents, wantObservedAgents)
+	}
+}
+
+// TestRoleFromNameSuffix states both halves of the rule: RoleOf reads the role off a
+// "-<role>" suffix of the display name, and the runs carry it.
+func TestRoleFromNameSuffix(t *testing.T) {
+	for name, want := range map[string]string{
+		"apps-refiner":    "refiner",
+		"x-developer":     "developer",
+		"y-reviewer":      "reviewer",
+		"apps-bot":        "",
+		"refiner":         "",
+		"apps-refiners":   "",
+		"":                "",
+		"REFINER":         "",
+		"-refiner-legacy": "",
+	} {
+		if got := RoleOf(name); got != want {
+			t.Errorf("RoleOf(%q) = %q, want %q", name, got, want)
+		}
+	}
+
+	svc := testService(t)
+	runs, err := svc.Now(context.Background())
+	if err != nil {
+		t.Fatalf("Now: %v", err)
+	}
+	roles := map[string]string{}
+	for _, r := range runs {
+		roles[r.ID] = r.Role
+	}
+	if roles["inv-5"] != "refiner" || roles["inv-3"] != "reviewer" {
+		t.Errorf("run roles = %v, want inv-5 refiner and inv-3 reviewer", roles)
+	}
+}
+
+// TestAgentWithoutRoleSuffix keeps a renamed agent's work: an agent whose display name
+// carries no role suffix still has its runs listed, with an empty role — never dropped.
+func TestAgentWithoutRoleSuffix(t *testing.T) {
+	spy := newSpy()
+	spy.Agents = append(fixtureAgents(), hub.Ref{ID: "a-bot", Name: "apps-bot", GroupName: groupApps})
+	spy.SeedRuns = append(fixtureRuns(), work.Run{
+		ID: "inv-bot", Agent: "a-bot", Status: "success", Connector: connectorID,
+		Start: at(15, 30), End: ending(at(15, 40)), CostUSD: 0.2, CostKnown: true,
+		Subject: issueOf(appsRepo, 12, "Search the word list"),
+	})
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
+
+	groups, err := svc.Work(context.Background(), Filter{Repo: appsRepo})
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	if len(groups) != 1 {
+		t.Fatalf("Work = %+v, want the apps group", groups)
+	}
+	found := false
+	for _, it := range readingOrder(groups[0].Items) {
+		for _, r := range it.Runs {
+			if r.ID != "inv-bot" {
+				continue
+			}
+			found = true
+			if r.Role != "" {
+				t.Errorf("run role = %q, want empty (no suffix on the name)", r.Role)
+			}
+			if r.AgentName != "apps-bot" {
+				t.Errorf("run agentName = %q, want the display name", r.AgentName)
+			}
+		}
+	}
+	if !found {
+		t.Error("the agent without a role suffix was dropped from the work list")
+	}
+}
+
+// TestUnreadableGroupIsSkipped is review focus 1: a caller who cannot read an observed
+// group is not handed its agents by the hub, and the page answers with the readable
+// groups' work — no 403 for the whole page.
+func TestUnreadableGroupIsSkipped(t *testing.T) {
+	// The caller cannot read the only observed group: the hub hands back no agents,
+	// and the page answers empty — not with a refusal of the whole page.
+	blind := &unreadableClient{Client: newSpy(), unreadable: groupApps}
+	svc := NewWorkService(blind, testStore(t), testBase, groupList(groupApps))
+
+	groups, err := svc.Work(context.Background(), Filter{})
+	if err != nil {
+		t.Fatalf("Work with an unreadable observed group: %v", err)
+	}
+	if len(groups) != 0 {
+		t.Errorf("Work = %+v, want none: the caller cannot read any observed group", groups)
+	}
+
+	// With an observable group beside the unreadable one, only the observable
+	// group's work answers.
+	spy := newSpy()
+	spy.Agents = append(spy.Agents, hub.Ref{ID: "a-other", Name: "other-refiner", GroupName: groupOther})
+	spy.SeedRuns = append(spy.SeedRuns, work.Run{
+		ID: "inv-other", Agent: "a-other", Status: "success", Connector: "c-4",
+		Start: at(16, 0), End: ending(at(16, 5)), CostUSD: 1, CostKnown: true,
+		Subject: issueOf(otherRepo, 9, "Readable"),
+	})
+	mixed := NewWorkService(&unreadableClient{Client: spy, unreadable: groupApps}, testStore(t), testBase,
+		groupList(groupApps, groupOther))
+	groups, err = mixed.Work(context.Background(), Filter{})
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	for _, g := range groups {
+		if g.Repo == appsRepo {
+			t.Errorf("the unreadable group's work answered: %+v", groups)
+		}
+	}
+	if len(groups) != 1 || groups[0].Repo != otherRepo {
+		t.Errorf("Work = %+v, want only the readable group's repository", groups)
+	}
+}
+
+// TestRunsDeduplicatedByInvocationID is review focus 3: an agent observed from two
+// groups — it moved, and both names are in the list — is read once, and a run the hub
+// hands back twice is counted once.
+func TestRunsDeduplicatedByInvocationID(t *testing.T) {
+	spy := newSpy()
+	spy.Agents = append(fixtureAgents(),
+		hub.Ref{ID: "a-developer", Name: "apps-developer", GroupName: groupOther},
+	)
+	dup := fixtureRuns()[1] // inv-2, the developer's pull run
+	dup.ID = "inv-2"
+	spy.SeedRuns = append(fixtureRuns(), dup)
+
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps, groupOther))
+
+	groups, err := svc.Work(context.Background(), Filter{})
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	runs := 0
+	for _, g := range groups {
+		for _, it := range readingOrder(g.Items) {
+			for _, r := range it.Runs {
+				if r.ID == "inv-2" {
+					runs++
+				}
+			}
+		}
+	}
+	if runs != 1 {
+		t.Errorf("inv-2 appears %d times, want once: an invocation id is a run's identity", runs)
+	}
+	if q := wantRunQuery(t, spy); !slices.Equal(q.Agents, wantObservedAgents) {
+		t.Errorf("Runs asked with agents %+v, want the agent named once: %v", q.Agents, wantObservedAgents)
+	}
+}
+
+// TestNoGroupsConfiguredReturnsEmptyWithReason is the plugin's whole premise stated at
+// its boundary: no observed group means nothing is read — no request out to the hub —
+// and the answer says why instead of reading like a quiet month.
+func TestNoGroupsConfiguredReturnsEmptyWithReason(t *testing.T) {
+	spy := newSpy()
+	groups := &fakeGroups{}
+	svc := NewWorkService(spy, testStore(t), testBase, groups)
+	ctx := context.Background()
+
+	got, err := svc.Work(ctx, Filter{})
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("Work with no observed groups = %+v, want none", got)
+	}
+	runs, err := svc.Now(ctx)
+	if err != nil || len(runs) != 0 {
+		t.Errorf("Now with no observed groups = %+v (%v), want none", runs, err)
+	}
+	if len(spy.Calls) != 0 {
+		t.Errorf("the hub was called with %+v, want no calls at all", spy.Calls)
+	}
+	if got := svc.emptyReason(ctx); got != NoGroupsObservedReason {
+		t.Errorf("emptyReason = %q, want %q", got, NoGroupsObservedReason)
+	}
+
+	// With groups observed and the runs empty, the answer carries no reason: an
+	// empty month is not a configuration problem.
+	svc = NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
+	if got := svc.emptyReason(ctx); got != "" {
+		t.Errorf("emptyReason with observed groups = %q, want none", got)
+	}
+}
+
+// TestLinksBuiltFromTheConfiguredBase: every link of an observed run is built from the
+// one configured address — the plugin's FORGEJO_BASE_URL — on the work list, the item
+// drill-down and the Now page alike.
+func TestLinksBuiltFromTheConfiguredBase(t *testing.T) {
+	svc := testService(t)
+	ctx := context.Background()
+
+	groups, err := svc.Work(ctx, Filter{Repo: appsRepo})
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	if len(groups) != 1 {
+		t.Fatalf("Work = %+v, want the apps group", groups)
+	}
+	if want := testBase + "/" + appsRepo; groups[0].URL != want {
+		t.Errorf("repo URL = %q, want %q", groups[0].URL, want)
+	}
+	item := groups[0].Items[0]
+	if want := testBase + "/" + appsRepo + "/issues/12"; item.URL != want {
+		t.Errorf("issue URL = %q, want %q", item.URL, want)
+	}
+	if len(item.PRs) != 1 {
+		t.Fatalf("prs = %+v, want pull 34", item.PRs)
+	}
+	if want := testBase + "/" + appsRepo + "/pulls/34"; item.PRs[0].URL != want {
+		t.Errorf("pull URL = %q, want %q", item.PRs[0].URL, want)
+	}
+
+	now, err := svc.Now(ctx)
+	if err != nil {
+		t.Fatalf("Now: %v", err)
+	}
+	for _, r := range now {
+		if r.URL == "" || !strings.HasPrefix(r.URL, testBase) {
+			t.Errorf("run %s URL = %q, want it built from %q", r.ID, r.URL, testBase)
+		}
+	}
+	for _, r := range now {
+		if r.ID == "inv-3" {
+			if want := testBase + "/" + appsRepo + "/issues/12"; r.IssueURL != want {
+				t.Errorf("issueUrl = %q, want %q", r.IssueURL, want)
+			}
+		}
+	}
+}
+
+// -- the pages the routes serve ----------------------------------------------------------
 
 // TestNowListsActiveRunsWithTheirPages is the Now page's contract: the runs that have not
 // finished, newest first, each with the page on the forge a reader can open — and a run on
@@ -208,8 +530,7 @@ func TestNowListsActiveRunsWithTheirPages(t *testing.T) {
 	if runs[0].IssueURL != "" {
 		t.Errorf("an issue's issueUrl = %q, want none", runs[0].IssueURL)
 	}
-	// The role is not something the hub knows: it comes from the install that
-	// names this agent (ruling R18).
+	// The role is the suffix of the agent's display name.
 	if got := runs[0].Role; got != "refiner" {
 		t.Errorf("run role = %q, want %q", got, "refiner")
 	}
@@ -229,10 +550,9 @@ func TestNowListsActiveRunsWithTheirPages(t *testing.T) {
 	}
 }
 
-// TestWorkGroupsTheRunsTheHubAnswered is the work list as Task 4's Build groups it — one
-// repository per forge, the pull request filed under the issue it closes, every item with a
-// page of its own — with another forge's runs left out because no install names that
-// connector.
+// TestWorkGroupsTheRunsTheHubAnswered is the work list as work.Build groups it — one
+// repository, the pull request filed under the issue it closes, every item with a page of
+// its own — with an unobserved agent's runs left out.
 func TestWorkGroupsTheRunsTheHubAnswered(t *testing.T) {
 	svc := testService(t)
 
@@ -253,24 +573,11 @@ func TestWorkGroupsTheRunsTheHubAnswered(t *testing.T) {
 		if g.URL == "" {
 			t.Errorf("group %q has no URL", g.Repo)
 		}
+		if g.Repo == otherForge {
+			t.Fatalf("group %q is an unobserved agent's work and must not be listed", g.Repo)
+		}
 		for _, it := range g.Items {
 			checkItemURL(t, g.Repo, it)
-		}
-	}
-
-	// Another install's connector is not this plugin's work, even when the hub
-	// happens to answer with it.
-	for _, g := range groups {
-		if g.Repo == otherForge {
-			t.Fatalf("group %q is another connector's work and must not be listed", g.Repo)
-		}
-	}
-	// A run whose event carried no subject has no page, so it is not work.
-	for _, g := range groups {
-		for _, it := range g.Items {
-			if it.Subject.Number == 0 {
-				t.Fatalf("group %q lists a subject with no number", g.Repo)
-			}
 		}
 	}
 
@@ -335,7 +642,7 @@ func checkItemURL(t *testing.T, repo string, it work.Item) {
 		t.Errorf("item %d in %s has no URL", it.Subject.Number, repo)
 	}
 	for _, pr := range it.PRs {
-		checkItemURL(t, repo, pr)
+		checkItemURL(t, pr.Subject.Repo, pr)
 	}
 }
 
@@ -357,7 +664,7 @@ func TestWorkFiltersByRepoAndAgent(t *testing.T) {
 	})
 
 	t.Run("agent", func(t *testing.T) {
-		groups, err := svc.Work(ctx, Filter{Agent: "forgejo-developer"})
+		groups, err := svc.Work(ctx, Filter{Agent: "a-developer"})
 		if err != nil {
 			t.Fatalf("Work: %v", err)
 		}
@@ -379,7 +686,7 @@ func TestWorkFiltersByRepoAndAgent(t *testing.T) {
 	})
 
 	t.Run("repo and agent", func(t *testing.T) {
-		groups, err := svc.Work(ctx, Filter{Repo: otherRepo, Agent: "forgejo-refiner"})
+		groups, err := svc.Work(ctx, Filter{Repo: otherRepo, Agent: "a-refiner"})
 		if err != nil {
 			t.Fatalf("Work: %v", err)
 		}
@@ -426,27 +733,12 @@ func TestWorkReadsTheLastThirtyDaysUnlessToldOtherwise(t *testing.T) {
 	}
 }
 
-// wantInstallAgents is the read scope every page that reads runs asks the hub for: each
-// agent the test install names, sorted the way the service sorts it so the assertion does not
-// depend on the order a map happened to iterate in.
-var wantInstallAgents = []string{"forgejo-developer", "forgejo-refiner", "forgejo-reviewer"}
-
-// wantRunQuery is the one Runs query the call under test made, so a test asserts on what the
-// page read rather than only on what it got back.
-func wantRunQuery(t *testing.T, spy *spyClient) hub.RunsQuery {
-	t.Helper()
-	if len(spy.RunsQueries) != 1 {
-		t.Fatalf("Runs was called %d times, want 1", len(spy.RunsQueries))
-	}
-	return spy.RunsQueries[0]
-}
-
 // TestNowPageAsksForNoCosts is the now page's read: a run that has not finished has no cost
 // to show, so the token metrics are not read for it at all — and the agents it does read are
-// the install's own, not every agent on the hub.
+// the observed groups', not every agent on the hub.
 func TestNowPageAsksForNoCosts(t *testing.T) {
 	spy := newSpy()
-	svc := NewWorkService(spy, testStore(t, appsInstall()), testBase)
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
 
 	if _, err := svc.Now(context.Background()); err != nil {
 		t.Fatalf("Now: %v", err)
@@ -456,45 +748,47 @@ func TestNowPageAsksForNoCosts(t *testing.T) {
 	if q.Costs {
 		t.Errorf("Now asked with Costs = true, want false (the page shows no cost)")
 	}
-	if !reflect.DeepEqual(q.Connectors, []string{connectorID}) {
-		t.Errorf("Now asked with connectors %+v, want %v", q.Connectors, []string{connectorID})
+	if !slices.Equal(q.Agents, wantObservedAgents) {
+		t.Errorf("Now asked with agents %+v, want the observed groups' %v", q.Agents, wantObservedAgents)
 	}
-	if !reflect.DeepEqual(q.Agents, wantInstallAgents) {
-		t.Errorf("Now asked with agents %+v, want the install's %v", q.Agents, wantInstallAgents)
+	if len(q.Connectors) != 0 {
+		t.Errorf("Now asked with connectors %+v, want none: the read path names agents, not connectors", q.Connectors)
 	}
 }
 
-// TestRunsPassesTheStoreAsSubjectCache is the service's half of reading an event once:
-// the query it hands the hub carries the install store as the subject cache, so Runs
-// consults the plugin's own database before it asks the hub. A service with no store
-// has no installs and so no connectors, and asks the hub nothing at all — which is
-// also why the cache can never be a non-nil interface holding a nil *store.Store.
-func TestRunsPassesTheStoreAsSubjectCache(t *testing.T) {
+// TestRunsPassesTheSubjectsCache states the service's half of reading an event once: the
+// query it hands the hub carries the subject cache, so Runs consults the plugin's own
+// database before it asks the hub. A service with no cache hands the hub none — and still
+// reads, because the set to read comes from the observed groups now, not from a store.
+func TestRunsPassesTheSubjectsCache(t *testing.T) {
 	spy := newSpy()
-	svc := NewWorkService(spy, testStore(t, appsInstall()), testBase)
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
 
 	if _, err := svc.Now(context.Background()); err != nil {
 		t.Fatalf("Now: %v", err)
 	}
 	if q := wantRunQuery(t, spy); q.Cache == nil {
-		t.Error("the page asked for runs with no subject cache, want the install store as its cache")
+		t.Error("the page asked for runs with no subject cache, want the store as its cache")
 	}
 
-	spyNoStore := newSpy()
-	noStore := NewWorkService(spyNoStore, nil, testBase)
-	if _, err := noStore.Now(context.Background()); err != nil {
-		t.Fatalf("Now without a store: %v", err)
+	spyNoCache := newSpy()
+	noCache := NewWorkService(spyNoCache, nil, testBase, groupList(groupApps))
+	if _, err := noCache.Now(context.Background()); err != nil {
+		t.Fatalf("Now without a cache: %v", err)
 	}
-	if n := len(spyNoStore.RunsQueries); n != 0 {
-		t.Errorf("a service with no store made %d Runs calls, want 0 (no install, no connector, no read)", n)
+	if q := wantRunQuery(t, spyNoCache); q.Cache != nil {
+		t.Error("a service with no cache asked the hub with one")
+	}
+	if len(spyNoCache.RunsQueries) != 1 {
+		t.Errorf("the observed groups' runs were not read without a cache: %+v", spyNoCache.RunsQueries)
 	}
 }
 
 // TestWorkPageAsksForCosts is the other half: the work list totals what a thread cost, so it
-// reads the metrics — and it reads them over the same install scope the now page reads.
+// reads the metrics — and it reads them over the same observed scope the now page reads.
 func TestWorkPageAsksForCosts(t *testing.T) {
 	spy := newSpy()
-	svc := NewWorkService(spy, testStore(t, appsInstall()), testBase)
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
 
 	if _, err := svc.Work(context.Background(), Filter{}); err != nil {
 		t.Fatalf("Work: %v", err)
@@ -504,11 +798,8 @@ func TestWorkPageAsksForCosts(t *testing.T) {
 	if !q.Costs {
 		t.Errorf("Work asked with Costs = false, want true (the page totals costs)")
 	}
-	if !reflect.DeepEqual(q.Connectors, []string{connectorID}) {
-		t.Errorf("Work asked with connectors %+v, want %v", q.Connectors, []string{connectorID})
-	}
-	if !reflect.DeepEqual(q.Agents, wantInstallAgents) {
-		t.Errorf("Work asked with agents %+v, want the install's %v", q.Agents, wantInstallAgents)
+	if !slices.Equal(q.Agents, wantObservedAgents) {
+		t.Errorf("Work asked with agents %+v, want the observed groups' %v", q.Agents, wantObservedAgents)
 	}
 }
 
@@ -516,7 +807,7 @@ func TestWorkPageAsksForCosts(t *testing.T) {
 // slot shows what the rest of the thread cost, so it asks for the metrics too.
 func TestInvocationWorkPageAsksForCosts(t *testing.T) {
 	spy := newSpy()
-	svc := NewWorkService(spy, testStore(t, appsInstall()), testBase)
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
 
 	if _, err := svc.InvocationWork(context.Background(), "inv-1"); err != nil {
 		t.Fatalf("InvocationWork: %v", err)
@@ -526,38 +817,15 @@ func TestInvocationWorkPageAsksForCosts(t *testing.T) {
 	if !q.Costs {
 		t.Errorf("InvocationWork asked with Costs = false, want true (the slot shows the thread's cost)")
 	}
-	if !reflect.DeepEqual(q.Agents, wantInstallAgents) {
-		t.Errorf("InvocationWork asked with agents %+v, want the install's %v", q.Agents, wantInstallAgents)
-	}
-}
-
-// TestWorkWithNoInstallsAsksTheHubNothing is the plugin's whole premise stated at its
-// boundary: no install means no connector, and no connector means no forge is read at all —
-// an empty list, and not one request out to the hub.
-func TestWorkWithNoInstallsAsksTheHubNothing(t *testing.T) {
-	spy := newSpy()
-	svc := NewWorkService(spy, testStore(t), testBase)
-	ctx := context.Background()
-
-	groups, err := svc.Work(ctx, Filter{})
-	if err != nil {
-		t.Fatalf("Work: %v", err)
-	}
-	if len(groups) != 0 {
-		t.Errorf("Work with no installs = %+v, want none", groups)
-	}
-	if runs, err := svc.Now(ctx); err != nil || len(runs) != 0 {
-		t.Errorf("Now with no installs = %+v (%v), want none", runs, err)
-	}
-	if len(spy.Calls) != 0 {
-		t.Errorf("the hub was called with %+v, want no calls at all", spy.Calls)
+	if !slices.Equal(q.Agents, wantObservedAgents) {
+		t.Errorf("InvocationWork asked with agents %+v, want the observed groups' %v", q.Agents, wantObservedAgents)
 	}
 }
 
 // TestServiceWithoutHubIsAnErrorNotAnEmptyAnswer keeps a plugin with no HUB_URL from
 // reading as a plugin with no work: the caller has to be told nothing was read.
 func TestServiceWithoutHubIsAnErrorNotAnEmptyAnswer(t *testing.T) {
-	svc := NewWorkService(nil, testStore(t, appsInstall()), testBase)
+	svc := NewWorkService(nil, testStore(t), testBase, groupList(groupApps))
 
 	if _, err := svc.Work(context.Background(), Filter{}); !errors.Is(err, ErrHubNotConfigured) {
 		t.Errorf("Work error = %v, want ErrHubNotConfigured", err)
@@ -621,7 +889,7 @@ func TestItemFindsOneThread(t *testing.T) {
 func TestAgentWorkListsTheItemsAnAgentTouched(t *testing.T) {
 	svc := testService(t)
 
-	items, err := svc.AgentWork(context.Background(), "forgejo-developer")
+	items, err := svc.AgentWork(context.Background(), "a-developer")
 	if err != nil {
 		t.Fatalf("AgentWork: %v", err)
 	}
@@ -639,85 +907,7 @@ func TestAgentWorkListsTheItemsAnAgentTouched(t *testing.T) {
 		t.Errorf("nested pulls = %+v, want pull 34", it.PRs)
 	}
 	if got := it.Runs[0].Role; got != "developer" {
-		t.Errorf("run role = %q, want developer (filled from the install)", got)
-	}
-}
-
-// TestRoleMappingByAgentID verifies that role mapping uses agent IDs, not display names.
-// A run with an agent ID that matches install.Roles[role].AgentID gets that role.
-// A run with the display name instead does NOT get the role.
-func TestRoleMappingByAgentID(t *testing.T) {
-	// Create an install with specific agent IDs for roles
-	install := setup.Install{
-		GroupID:     "g-test",
-		Slug:        "test",
-		ConnectorID: connectorID, // Must match the runs' connector
-		Roles: map[setup.Role]setup.RoleState{
-			setup.RoleReviewer: {AgentID: "a-5950e4c3"}, // A specific agent ID
-		},
-	}
-
-	// Create a store that persists this install
-	st := testStore(t, install)
-
-	// Create a hub with seed runs
-	fakeHub := &hub.Fake{
-		SeedRuns: []work.Run{
-			// Run with the correct agent ID - should get the role
-			{
-				ID:        "run-1",
-				Agent:     "a-5950e4c3", // This is the ID in the install
-				Connector: connectorID,
-				Start:     day.Add(9 * time.Hour),
-				Subject: forge.Subject{
-					Repo:   appsRepo,
-					Number: 1,
-					Kind:   forge.KindIssue,
-					Title:  "test",
-				},
-			},
-			// Run with the display name instead of ID - should NOT get the role
-			{
-				ID:        "run-2",
-				Agent:     "reviewer-name", // This is the display name, not the ID
-				Connector: connectorID,
-				Start:     day.Add(10 * time.Hour),
-				Subject: forge.Subject{
-					Repo:   appsRepo,
-					Number: 2,
-					Kind:   forge.KindIssue,
-					Title:  "test2",
-				},
-			},
-		},
-	}
-
-	svc := NewWorkService(fakeHub, st, testBase)
-	groups, err := svc.Work(context.Background(), Filter{})
-	if err != nil {
-		t.Fatalf("Work: %v", err)
-	}
-
-	if len(groups) == 0 {
-		t.Fatal("no work groups returned")
-	}
-
-	// Check the roles of both runs
-	for _, item := range groups[0].Items {
-		for _, run := range item.Runs {
-			switch run.ID {
-			case "run-1":
-				// This run should have Agent ID that matches the install, so it gets the role
-				if run.Role != "reviewer" {
-					t.Errorf("run-1 role = %q, want reviewer (agent id a-5950e4c3 matches install)", run.Role)
-				}
-			case "run-2":
-				// This run has the display name, not the ID, so it should NOT get the role
-				if run.Role != "" {
-					t.Errorf("run-2 role = %q, want empty (agent name doesn't match any install agent id)", run.Role)
-				}
-			}
-		}
+		t.Errorf("run role = %q, want developer (read off the agent's name)", got)
 	}
 }
 
@@ -780,7 +970,7 @@ func TestInvocationWorkReturnsTheItemAndItsSiblings(t *testing.T) {
 	})
 
 	t.Run("not one of ours", func(t *testing.T) {
-		// Another connector's run: the work list does not hold it, so the slot has
+		// An unobserved agent's run: the work list does not hold it, so the slot has
 		// nothing to say about it.
 		got, err := svc.InvocationWork(ctx, "inv-7")
 		if err != nil {
@@ -813,41 +1003,18 @@ func TestInvocationWorkReturnsTheItemAndItsSiblings(t *testing.T) {
 	})
 }
 
-// TestWorkSkipsRetiringInstalls: a row the cutover keeps because a tracked resource is
-// still standing is not an install the console has work for — its connector and agents are
-// being deleted, and reading runs for them would show work nobody can act on any more.
-func TestWorkSkipsRetiringInstalls(t *testing.T) {
-	spy := newSpy()
-	retiring := appsInstall()
-	retiring.Slug = "legacy"
-	retiring.ConnectorID = "c-legacy"
-	retiring.Retiring = true
-	svc := NewWorkService(spy, testStore(t, appsInstall(), retiring), testBase)
-
-	if _, err := svc.Work(context.Background(), Filter{}); err != nil {
-		t.Fatalf("Work: %v", err)
-	}
-	if len(spy.RunsQueries) == 0 {
-		t.Fatal("no Runs call was made")
-	}
-	for _, q := range spy.RunsQueries {
-		if slices.Contains(q.Connectors, "c-legacy") {
-			t.Errorf("the work view read a retiring install's connector: %+v", q.Connectors)
-		}
-		if !slices.Contains(q.Connectors, connectorID) {
-			t.Errorf("the work view stopped reading the live install: %+v", q.Connectors)
-		}
-	}
-}
-
-// TestWorkNamesEachRunsAgentByItsDisplayName: a page shows an agent as the admin named it,
-// not as the hub's id — and an agent the hub does not list keeps its id rather than going
+// TestWorkNamesEachRunsAgentByItsDisplayName: a page shows an agent as the hub named it,
+// not as the hub's id — and an agent the hub does not name keeps its id rather than going
 // blank.
 func TestWorkNamesEachRunsAgentByItsDisplayName(t *testing.T) {
 	spy := newSpy()
-	runs := fixtureRuns()
-	spy.Agents = []hub.Ref{{ID: runs[0].Agent, Name: "Refiner of apps"}}
-	svc := NewWorkService(spy, testStore(t, appsInstall()), testBase)
+	// The hub names nobody: every agent keeps its id.
+	spy.Agents = []hub.Ref{
+		{ID: "a-refiner", GroupName: groupApps},
+		{ID: "a-developer", GroupName: groupApps},
+		{ID: "a-reviewer", GroupName: groupApps},
+	}
+	svc := NewWorkService(spy, testStore(t), testBase, groupList(groupApps))
 
 	now, err := svc.Now(context.Background())
 	if err != nil {
@@ -856,8 +1023,7 @@ func TestWorkNamesEachRunsAgentByItsDisplayName(t *testing.T) {
 	named := false
 	for _, r := range now {
 		want := r.Agent
-		if r.Agent == runs[0].Agent {
-			want = "Refiner of apps"
+		if r.Agent == "a-refiner" {
 			named = true
 		}
 		if r.AgentName != want {
@@ -865,6 +1031,6 @@ func TestWorkNamesEachRunsAgentByItsDisplayName(t *testing.T) {
 		}
 	}
 	if !named {
-		t.Fatalf("no active run belongs to %s: the test names nobody", runs[0].Agent)
+		t.Fatalf("no active run belongs to a-refiner: the test names nobody")
 	}
 }

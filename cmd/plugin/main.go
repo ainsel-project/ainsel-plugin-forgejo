@@ -185,9 +185,15 @@ func run() error {
 		}
 	}
 
-	// The work read path: the installs to ask about, and the same Forgejo the
-	// routes were built on.
-	workService := api.NewWorkService(hubClient, installStore, forgejoBaseURL)
+	// The work read path: the observed AInsel groups whose agents' runs it shows,
+	// and the one Forgejo every link is built from.
+	//
+	// groups is the static empty source Task 1 wires: the plugin observes nothing
+	// until the observed-groups store exists (Task 2 replaces this source with it).
+	// An empty list is not an error — the work and live answers come back empty
+	// with the reason NoGroupsObservedReason.
+	var groups api.GroupSource = staticGroups(nil)
+	workService := api.NewWorkService(hubClient, installStore, forgejoBaseURL, groups)
 	workAPI := api.NewWork(workService)
 
 	// The setup service: the wizard's options, plan and apply, behind one code
@@ -377,4 +383,14 @@ func llmProviderForKeyField(field string) string {
 		return setup.LLMProviderGoogle
 	}
 	return ""
+}
+
+// staticGroups is the placeholder api.GroupSource Task 1 wires: a fixed list of
+// observed AInsel group names. Task 2 replaces it with the plugin's own store;
+// until then it answers with whatever it was constructed with — nothing, for the
+// plugin as shipped by this task.
+type staticGroups []string
+
+func (g staticGroups) ObservedGroups(context.Context) ([]string, error) {
+	return g, nil
 }

@@ -1541,6 +1541,20 @@ type CallerGroup struct {
 	Role string `json:"role"`
 }
 
+// ApplyError is returned when Apply.Run fails: it carries both the error message
+// (which names the failing step and service) and the partial report of what was
+// created and rolled back.
+//
+// The report is typed, not an interface{}: the only thing that answers with it reads it
+// as setup.ApplyReport, and an assertion there would be a panic waiting for whoever first
+// constructs one that does not fit.
+type ApplyError struct {
+	message string
+	report  setup.ApplyReport
+}
+
+func (e *ApplyError) Error() string { return "api: apply: " + e.message }
+
 // gate checks the request has a valid caller and credential, then runs the handler.
 func gate(w http.ResponseWriter, r *http.Request, h hub.Client, handler func(context.Context, *hub.Caller) error) {
 	credential := hub.CredentialFromRequest(r)
@@ -1557,6 +1571,20 @@ func gate(w http.ResponseWriter, r *http.Request, h hub.Client, handler func(con
 
 	ctx := hub.WithCredential(r.Context(), credential)
 	if err := handler(ctx, &caller); err != nil {
+		var applyErr *ApplyError
+		if errors.As(err, &applyErr) {
+			// A failed apply answers with the rollback report as well as the
+			// message: what was created and what was rolled back is the answer an
+			// admin acts on.
+			writeJSON(w, http.StatusBadGateway, struct {
+				Error  string            `json:"error"`
+				Report setup.ApplyReport `json:"report"`
+			}{
+				Error:  applyErr.message,
+				Report: applyErr.report,
+			})
+			return
+		}
 		writeFailure(w, err)
 	}
 }

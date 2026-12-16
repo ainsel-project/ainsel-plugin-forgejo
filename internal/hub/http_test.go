@@ -1131,25 +1131,3 @@ func TestCallWithoutCredentialOrBackgroundFails(t *testing.T) {
 // tools, and state which of them the role may use.
 const imageCreated = `{"id":"img-1","displayName":"forgejo-developer-apps","imageURL":"registry/developer:1"}`
 
-func TestListGroups(t *testing.T) {
-	h := newHubServer(t)
-	h.get("/api/v1/groups", `[
-		{"id":"g-1","name":"forgejo-apps","description":"apps","createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z"},
-		{"id":"g-2","name":"forgejo-ai","description":"","createdAt":"2026-10-02T00:00:00Z","updatedAt":"2026-10-02T00:00:00Z"}
-	]`)
-
-	refs, err := h.client().ListGroups(WithCredential(context.Background(), "ainselp_user"))
-	if err != nil {
-		t.Fatalf("ListGroups: %v", err)
-	}
-	if len(refs) != 2 || refs[0].ID != "g-1" || refs[0].Name != "forgejo-apps" || refs[1].Name != "forgejo-ai" {
-		t.Fatalf("refs = %+v, want the hub's groups by id and name", refs)
-	}
-	calls := h.calls(http.MethodGet, "/api/v1/groups")
-	if len(calls) != 1 {
-		t.Errorf("groups were read %d times, want 1 — the list is one array, not a paginated collection", len(calls))
-	}
-	if calls[0].Auth != "Bearer ainselp_user" {
-		t.Errorf("Authorization = %q, want the caller's credential", calls[0].Auth)
-	}
-}

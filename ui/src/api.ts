@@ -101,10 +101,19 @@ export interface InvocationResponse {
 
 // -- the observed groups ---------------------------------------------------------
 
-// ObserveResponse is both the GET and the PUT answer: the observed group names,
-// never null. An empty list is the honest "nothing is observed yet".
+// ObserveResponse is the GET answer: the observed group names, never null. An
+// empty list is the honest "nothing is observed yet".
 export interface ObserveResponse {
   groups: string[];
+}
+
+// PutObserveResponse is the PUT answer: the stored names, plus a warning for
+// each group in which the caller's agent list shows no agent — a typo, or a
+// group not created yet. Every name is stored as given; the warnings are the
+// "check this" half of the answer, not a refusal.
+export interface PutObserveResponse {
+  groups: string[];
+  warnings: string[];
 }
 
 // getObserve reads the observed groups. It is a read of the plugin's own store
@@ -114,11 +123,10 @@ export function getObserve(api: HttpClient): Promise<ObserveResponse> {
 }
 
 // putObserve replaces the whole observed list. It is admin-only — a refusal
-// carries the HTTP `status` and the message on the error — and validates every
-// name against the hub's group list read as the caller: an unknown name is a 422
-// naming it, and nothing is stored. On success the answer is the stored list.
-export function putObserve(api: HttpClient, groups: string[]): Promise<ObserveResponse> {
-  return api.put<ObserveResponse>("/observe", { groups });
+// carries the HTTP `status` and the message on the error. On success the answer
+// is the stored list and the warnings about any group with no visible agent.
+export function putObserve(api: HttpClient, groups: string[]): Promise<PutObserveResponse> {
+  return api.put<PutObserveResponse>("/observe", { groups });
 }
 
 // WorkApi is the slice of the SDK's HttpClient the UI uses for work endpoints.

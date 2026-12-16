@@ -442,7 +442,7 @@ func testObserveService(t *testing.T) *api.ObserveService {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	return api.NewObserveService(&hub.Fake{Groups: []hub.Ref{{ID: "g-1", Name: "g-1"}}}, st, st)
+	return api.NewObserveService(&hub.Fake{}, st, st)
 }
 
 // callerRequest is the header a hub-proxied tool call arrives with: the credential the hub

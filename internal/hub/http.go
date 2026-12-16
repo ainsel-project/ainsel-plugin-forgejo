@@ -216,18 +216,6 @@ func (c *HTTPClient) ListAgents(ctx context.Context) ([]Ref, error) {
 	return listAll[Ref](ctx, c, "/api/v1/agents", nil)
 }
 
-// ListGroups reads the hub's group list, as the caller. Unlike the other collections
-// here the group list is one JSON array rather than a paginated envelope — the hub
-// answers it whole — so it is one read, decoded straight into Refs: the name is the
-// half an observed-groups write is validated against.
-func (c *HTTPClient) ListGroups(ctx context.Context) ([]Ref, error) {
-	var refs []Ref
-	if err := c.get(ctx, "/api/v1/groups", nil, &refs); err != nil {
-		return nil, err
-	}
-	return refs, nil
-}
-
 type invocationItem struct {
 	ID        string          `json:"id"`
 	AgentName string          `json:"agentName"`

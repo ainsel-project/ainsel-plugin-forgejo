@@ -26,10 +26,8 @@ type Fake struct {
 	// can assert on what the caller read rather than only on what it got back.
 	RunsQueries []RunsQuery
 
-	// Agents and Groups are what the matching List methods return; Groups is what
-	// the observed-groups write validates against.
+	// Agents is what ListAgents returns.
 	Agents []Ref
-	Groups []Ref
 
 	// Calls names every method that was called, in order, the lists included.
 	Calls []string
@@ -89,15 +87,6 @@ func (f *Fake) ListAgents(ctx context.Context) ([]Ref, error) {
 	defer f.mu.Unlock()
 	f.record("ListAgents")
 	return refsOf(f.Agents), nil
-}
-
-// ListGroups answers with the seeded group list — the groups the caller may see, the
-// same shape the real client decodes from the hub's one-array answer.
-func (f *Fake) ListGroups(_ context.Context) ([]Ref, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.record("ListGroups")
-	return refsOf(f.Groups), nil
 }
 
 // record notes that a method was called. The caller holds the lock: every method takes

@@ -91,14 +91,16 @@ const (
 // TestObserveToolsMatchTheRoute is the parity of the observed-groups tools with
 // their routes: observe_get answers the store's list, observe_update refuses a
 // non-admin exactly as the route does (review finding 6), and the admin's write
-// lands and reads back on the next call.
+// lands and reads back on the next call — with the warning about a group the
+// caller's agent list shows no agent in.
 func TestObserveToolsMatchTheRoute(t *testing.T) {
 	srv := httptest.NewServer(NewHandler("0.1.0", testService(t), testObserveService(t)))
 	t.Cleanup(srv.Close)
 	url := srv.URL
 
 	var got struct {
-		Groups []string `json:"groups"`
+		Groups   []string `json:"groups"`
+		Warnings []string `json:"warnings"`
 	}
 	admin := observeCallers(t, adminCallerBody)
 
@@ -118,10 +120,15 @@ func TestObserveToolsMatchTheRoute(t *testing.T) {
 		t.Errorf("a refused write stored %v, want nothing stored", got.Groups)
 	}
 
-	// The admin write lands, and the very next read answers with it.
+	// The admin write lands as given — the hub's group list is not read — and the
+	// very next read answers with it, the write's own answer carrying a warning
+	// for the group no agent is visible in.
 	callToolWith(t, url, admin, "observe_update", map[string]any{"groups": []any{"g-1"}}, &got)
 	if len(got.Groups) != 1 || got.Groups[0] != "g-1" {
 		t.Errorf("observe_update answer = %v, want [g-1]", got.Groups)
+	}
+	if len(got.Warnings) != 1 || got.Warnings[0] != "no agents visible in group g-1 (typo, or not created yet?)" {
+		t.Errorf("observe_update warnings = %v, want the one no-agents warning", got.Warnings)
 	}
 	callToolWith(t, url, admin, "observe_get", nil, &got)
 	if len(got.Groups) != 1 || got.Groups[0] != "g-1" {

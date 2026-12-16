@@ -78,7 +78,7 @@ func TestGetObserve(t *testing.T) {
 // MCP — is refused with a 403 and nothing is stored.
 func TestPutObserveRequiresAdmin(t *testing.T) {
 	setter := &recordingSetter{}
-	h := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{{Name: groupApps}}}, groupList(), setter))
+	h := NewAPI(nil, NewObserveService(&hub.Fake{}, groupList(), setter))
 
 	cases := map[string]http.Header{
 		"no caller": nil,
@@ -100,20 +100,41 @@ func TestPutObserveRequiresAdmin(t *testing.T) {
 	}
 }
 
-// TestPutObserveRejectsUnknownGroup refuses a name the hub's group list — read as
-// the caller — does not contain, with a 422 naming the unknown ones and nothing
-// stored: a half-observed list would observe half the groups.
-func TestPutObserveRejectsUnknownGroup(t *testing.T) {
+// TestPutObserveWarnsAboutGroupsWithoutAgents stores every name as given — the
+// hub's group list is a route the plugin credential does not reach, so nothing
+// is refused — and answers a warning for each group in which the caller's agent
+// list shows no agent.
+func TestPutObserveWarnsAboutGroupsWithoutAgents(t *testing.T) {
 	setter := &recordingSetter{}
-	h := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{
-		{ID: "g-1", Name: groupApps},
-		{ID: "g-2", Name: "forgejo-ai"},
+	h := NewAPI(nil, NewObserveService(&hub.Fake{Agents: []hub.Ref{
+		{ID: "a-1", Name: "apps-refiner", GroupName: groupApps},
 	}}, groupList(), setter))
 
-	rec := doObserve(t, h, http.MethodPut, `{"groups":["forgejo-ai","nope","ghost"]}`, callerHeader(adminCaller()))
-	wantError(t, rec, http.StatusUnprocessableEntity, "unknown groups: ghost, nope")
-	if len(setter.set) != 0 {
-		t.Errorf("a refused write stored %v, want nothing stored", setter.set)
+	rec := doObserve(t, h, http.MethodPut, `{"groups":["ghost","`+groupApps+`","nope"]}`, callerHeader(adminCaller()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
+	}
+	var state ObserveState
+	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if len(state.Groups) != 3 {
+		t.Errorf("groups = %v, want every name stored as given", state.Groups)
+	}
+	wantWarnings := []string{
+		"no agents visible in group ghost (typo, or not created yet?)",
+		"no agents visible in group nope (typo, or not created yet?)",
+	}
+	if len(state.Warnings) != len(wantWarnings) {
+		t.Fatalf("warnings = %v, want %v", state.Warnings, wantWarnings)
+	}
+	for i, want := range wantWarnings {
+		if state.Warnings[i] != want {
+			t.Errorf("warnings[%d] = %q, want %q", i, state.Warnings[i], want)
+		}
+	}
+	if len(setter.set) != 1 || len(setter.set[0]) != 3 {
+		t.Errorf("stored = %v, want the one cleaned list", setter.set)
 	}
 }
 
@@ -121,8 +142,9 @@ func TestPutObserveRejectsUnknownGroup(t *testing.T) {
 // sorted, replaced whole.
 func TestPutObserveStoresTheCleanedList(t *testing.T) {
 	setter := &recordingSetter{}
-	h := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{
-		{ID: "g-1", Name: groupApps}, {ID: "g-2", Name: "forgejo-ai"},
+	h := NewAPI(nil, NewObserveService(&hub.Fake{Agents: []hub.Ref{
+		{ID: "a-1", Name: "apps-refiner", GroupName: groupApps},
+		{ID: "a-2", Name: "ai-developer", GroupName: "forgejo-ai"},
 	}}, groupList(), setter))
 
 	rec := doObserve(t, h, http.MethodPut, `{"groups":[" forgejo-ai ","`+groupApps+`","forgejo-ai",""]}`, callerHeader(adminCaller()))
@@ -147,7 +169,9 @@ func TestPutThenWorkUsesNewGroups(t *testing.T) {
 	st := testStore(t)
 	spy := newSpy()
 	workAPI := NewAPI(NewWorkService(spy, st, testBase, st), nil)
-	observeAPI := NewAPI(nil, NewObserveService(&hub.Fake{Groups: []hub.Ref{{ID: "g-apps", Name: groupApps}}}, st, st))
+	observeAPI := NewAPI(nil, NewObserveService(&hub.Fake{Agents: []hub.Ref{
+		{ID: "a-1", Name: "apps-refiner", GroupName: groupApps},
+	}}, st, st))
 
 	// Before anything is observed the work view is empty and says why.
 	rec := doGet(t, workAPI, "/api/work", testCredential)

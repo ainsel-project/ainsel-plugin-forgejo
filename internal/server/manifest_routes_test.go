@@ -208,8 +208,9 @@ func TestShippedManifestIsValid(t *testing.T) {
 	// /api/v1/invocations and /api/v1/events/{id} (Runs), observability:read for
 	// GET /api/v1/observability/metrics/tokens/by-event (the token metrics).
 	// There is no groups permission to ask for: the hub's vocabulary has none,
-	// and GET /api/v1/groups (ListGroups) is listed there as a route the plugin
-	// credential does not reach at all.
+	// and GET /api/v1/groups is listed there as a route the plugin credential
+	// does not reach at all — the observed-groups write stores the names it is
+	// given and reads only the caller's agent list, which agents:read reaches.
 	wantPermissions := []string{
 		"invocations:read",
 		"observability:read",

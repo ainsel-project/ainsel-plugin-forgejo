@@ -9,10 +9,9 @@ import (
 )
 
 // Client is the hub as this plugin needs it: the runs the plugin shows work from,
-// the agents whose runs those are, and the groups the observed-groups write is
-// validated against. It is the contract the API and the MCP tools code against —
-// HTTPClient is the one that talks to a real hub, Fake is the one the tests hand
-// them.
+// and the agents whose runs those are. It is the contract the API and the MCP
+// tools code against — HTTPClient is the one that talks to a real hub, Fake is
+// the one the tests hand them.
 //
 // Everything on it is called as a caller: with a credential on the context
 // (WithCredential) the call is made as that user. AInsel decides what they may
@@ -26,15 +25,9 @@ type Client interface {
 
 	// ListAgents returns the agents the caller may see, with the group each lives
 	// in by name: the read path picks the agents to read by filtering this list by
-	// the observed group names.
+	// the observed group names, and the observed-groups write reads it to warn
+	// about a group with no visible agent.
 	ListAgents(ctx context.Context) ([]Ref, error)
-
-	// ListGroups returns the AInsel groups the caller may see, as the caller:
-	// the hub lists a group to any authenticated user, so this is the whole group
-	// list, not a filtered one. It is what the observed-groups write is validated
-	// against — a group the caller cannot see is a group the plugin refuses to
-	// observe on the caller's behalf.
-	ListGroups(ctx context.Context) ([]Ref, error)
 }
 
 // SubjectCache keeps what each event was about, so an event is read from the hub once.

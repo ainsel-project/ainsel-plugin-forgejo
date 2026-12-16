@@ -182,11 +182,11 @@ func observeGetHandler(svc *api.ObserveService) mcpserver.ToolHandlerFunc {
 }
 
 // observeUpdateTool is the tool for PUT /api/observe: the observed-groups list,
-// replaced whole. Admin-only, and a name the hub's group list does not contain is
-// refused — the same gate and the same validation the route runs.
+// replaced whole. Admin-only, and the list is stored as given — every group
+// with no agent visible to the caller comes back as a warning, not a refusal.
 func observeUpdateTool() mcp.Tool {
 	return mcp.NewTool("observe_update",
-		mcp.WithDescription("Replace the list of AInsel group names the plugin observes. Admin-only: a non-admin call is refused and nothing is stored. Every name is checked against the groups the hub lists for the caller; a name it does not contain is refused with a 422 naming the unknown ones. The list replaces the old one whole."),
+		mcp.WithDescription("Replace the list of AInsel group names the plugin observes. Admin-only: a non-admin call is refused and nothing is stored. Every name is stored as given; the answer carries a warning for each group in which the caller's agent list shows no agent (a typo, or not created yet?). The list replaces the old one whole."),
 		mcp.WithArray("groups", mcp.Required(),
 			mcp.Description("The whole observed-groups list: the AInsel group names to observe. An empty list observes nothing."),
 			mcp.Items(map[string]any{"type": "string"}),

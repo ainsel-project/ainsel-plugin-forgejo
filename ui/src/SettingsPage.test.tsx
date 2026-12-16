@@ -48,7 +48,7 @@ describe("SettingsPage", () => {
 
   it("adds a group and removes a group, and Save sends the full list", async () => {
     observes(OBSERVED);
-    put.mockResolvedValue({ groups: ["forgejo-apps", "forgejo-gaming"] });
+    put.mockResolvedValue({ groups: ["forgejo-apps", "forgejo-gaming"], warnings: [] });
     render(<SettingsPage />);
     await screen.findByText("forgejo-apps");
 
@@ -83,15 +83,22 @@ describe("SettingsPage", () => {
     expect(screen.getByText("forgejo-ai")).toBeDefined();
   });
 
-  it("shows the 422 message naming the unknown groups", async () => {
+  it("shows the warnings the save answered, without error styling", async () => {
     observes(OBSERVED);
-    put.mockRejectedValue(httpError("unknown groups: nope", { status: 422 }));
+    put.mockResolvedValue({
+      groups: ["forgejo-apps"],
+      warnings: ["no agents visible in group nope (typo, or not created yet?)"],
+    });
     render(<SettingsPage />);
     await screen.findByText("forgejo-ai");
 
     await userEvent.click(screen.getByRole("button", { name: /remove forgejo-ai/i }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(/unknown groups: nope/)).toBeDefined();
+    expect(await screen.findByText(/no agents visible in group nope/)).toBeDefined();
+    // The warnings are a calm notice, not an error: no error styling is drawn.
+    const notice = screen.getByTestId("notice");
+    expect(notice.getAttribute("data-variant")).toBe("info");
+    expect(screen.queryByText("admin only")).toBeNull();
   });
 
   it("shows no edit controls to a non-admin", async () => {

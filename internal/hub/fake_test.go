@@ -12,7 +12,6 @@ import (
 func newFake() *Fake {
 	return &Fake{
 		Agents: []Ref{{ID: "a-seed", Name: "apps-refiner", GroupName: "g-1"}},
-		Groups: []Ref{{ID: "g-1", Name: "g-1"}},
 		SeedRuns: []work.Run{
 			{ID: "inv-1", Agent: "a-seed", Connector: "c-1", Start: time.Date(2026, 10, 22, 10, 0, 0, 0, time.UTC),
 				Subject: forge.Subject{Repo: "acme/apps", Number: 7, Kind: forge.KindIssue}},
@@ -30,9 +29,6 @@ func TestFakeAnswersSeededLists(t *testing.T) {
 
 	if got, err := f.ListAgents(ctx); err != nil || len(got) != 1 || got[0].Name != "apps-refiner" {
 		t.Errorf("ListAgents = %+v, %v, want the seeded agent", got, err)
-	}
-	if got, err := f.ListGroups(ctx); err != nil || len(got) != 1 || got[0].ID != "g-1" {
-		t.Errorf("ListGroups = %+v, %v, want the seeded group", got, err)
 	}
 }
 
@@ -128,11 +124,8 @@ func TestFakeRecordsCallsInOrder(t *testing.T) {
 	if _, err := f.Runs(ctx, RunsQuery{Agents: []string{"a-seed"}}); err != nil {
 		t.Fatalf("Runs: %v", err)
 	}
-	if _, err := f.ListGroups(ctx); err != nil {
-		t.Fatalf("ListGroups: %v", err)
-	}
 
-	want := []string{"ListAgents", "Runs", "ListGroups"}
+	want := []string{"ListAgents", "Runs"}
 	if len(f.Calls) != len(want) {
 		t.Fatalf("Calls = %v, want %v", f.Calls, want)
 	}

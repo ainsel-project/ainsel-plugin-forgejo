@@ -9,9 +9,11 @@
  * names, an admin adds (picked from the groups the hub lists for the caller —
  * the hub resolved them onto the plugin context, which is the only group list
  * the UI ever sees) or removes names, and Save sends the whole list with
- * PUT /observe. The server is the authority on both gates: a non-admin's save
- * comes back 403, and a name the hub's group list does not hold comes back 422
- * naming it — either message is shown as it arrived, and nothing stored moves.
+ * PUT /observe. The server is the authority on the gate: a non-admin's save
+ * comes back 403, shown as it arrived, and nothing stored moves. Every name is
+ * stored as given — the hub's group list is a route the plugin cannot read — and
+ * a group no agent is visible in comes back in the save's warnings, shown as a
+ * calm notice rather than an error.
  *
  * A non-admin sees the list read-only: the context says who they are
  * (`user.isAdmin`), so the edit controls are not drawn rather than drawn and
@@ -32,6 +34,7 @@ export function SettingsPage() {
   const [picked, setPicked] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveWarnings, setSaveWarnings] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -63,21 +66,25 @@ export function SettingsPage() {
     setDraft([...draft, picked]);
     setPicked("");
     setSaved(false);
+    setSaveWarnings([]);
   }
 
   function removeGroup(name: string) {
     setDraft(draft.filter((group) => group !== name));
     setSaved(false);
+    setSaveWarnings([]);
   }
 
   function save() {
     setSaving(true);
     setSaveError(null);
+    setSaveWarnings([]);
     setSaved(false);
     putObserve(api, draft)
       .then((response) => {
         setStored(response.groups);
         setDraft(response.groups);
+        setSaveWarnings(response.warnings ?? []);
         setSaved(true);
       })
       .catch((err) => {
@@ -92,6 +99,7 @@ export function SettingsPage() {
     setDraft(stored);
     setPicked("");
     setSaveError(null);
+    setSaveWarnings([]);
     setSaved(false);
   }
 
@@ -145,7 +153,7 @@ export function SettingsPage() {
                     <Field
                       label="Group to observe"
                       htmlFor="forgejo-observe-add"
-                      hint="No further groups are listed for you — type the name; the hub refuses one it does not hold."
+                      hint="No further groups are listed for you — type the name; a group no agent is visible in is saved with a warning."
                     >
                       <Input
                         id="forgejo-observe-add"
@@ -177,6 +185,17 @@ export function SettingsPage() {
             ) : null}
 
             {saveError !== null ? <Notice variant="err">{saveError}</Notice> : null}
+            {saveWarnings.length > 0 ? (
+              <Notice variant="info">
+                <div className="stack gap-xs flush">
+                  {saveWarnings.map((warning) => (
+                    <span key={warning} className="text-sm">
+                      {warning}
+                    </span>
+                  ))}
+                </div>
+              </Notice>
+            ) : null}
           </>
         )}
       </div>

@@ -26,9 +26,7 @@ const (
 )
 
 // CheckManifestRoutes reports whether a parsed manifest declares the paths New
-// actually serves. Call it at startup, before the server starts, with the same skill
-// documents New is built with (the Config.Skills value; nil when the plugin serves
-// none).
+// actually serves. Call it at startup, before the server starts.
 //
 // The hub proxies a plugin by what its manifest says, not by what its binary
 // serves. Rename api.basePath, or mcp.path, or move ui.entry out from under
@@ -42,7 +40,7 @@ const (
 // manifest and the patterns in New. All problems are joined into one error, so
 // a copier who renamed three paths fixes them in one edit instead of one per
 // restart.
-func CheckManifestRoutes(m *manifest.Manifest, skills map[string]string) error {
+func CheckManifestRoutes(m *manifest.Manifest) error {
 	var errs []error
 
 	switch {
@@ -76,24 +74,6 @@ func CheckManifestRoutes(m *manifest.Manifest, skills map[string]string) error {
 		errs = append(errs, fmt.Errorf(
 			"manifest ui.entry is %q, but the server serves the UI bundle under %q: set ui.entry to a path under %q (e.g. \"/ui/index.js\"), or move the mount in internal/server/server.go",
 			m.UI.Entry, uiPrefix, uiPrefix))
-	}
-
-	// A declared skill is a document the hub comes to read and stores as a platform
-	// skill, so it has to be a document this binary serves, not merely a path that
-	// looks like one.
-	for i, sk := range m.Skills {
-		field := fmt.Sprintf("skills[%d].path", i)
-		if skills == nil {
-			errs = append(errs, fmt.Errorf(
-				"manifest declares %s %q, but the server is built with no skill documents: pass the shipped skills as Config.Skills (see Skills in assets.go), or remove skills from ainsel-plugin.json",
-				field, sk.Path))
-			continue
-		}
-		if skills[sk.Path] == "" {
-			errs = append(errs, fmt.Errorf(
-				"manifest %s is %q, but no document is served there: serve that exact path in the map passed as Config.Skills (see Skills in assets.go), or point %s at a document the plugin serves",
-				field, sk.Path, field))
-		}
 	}
 
 	return errors.Join(errs...)

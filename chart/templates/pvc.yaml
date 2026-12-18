@@ -1,8 +1,8 @@
 {{- if .Values.persistence.enabled }}
-# The plugin's install store: the records of what the setup wizard created on
-# AInsel, which have to outlive a pod restart. It is the only writable place the
-# container has -- the root filesystem is read-only -- so the Deployment mounts it
-# at /data and points $DATA_DIR at that mount.
+# The plugin's store: the cached event subjects and the observed AInsel groups,
+# which have to outlive a pod restart. It is the only writable place the
+# container has -- the root filesystem is read-only -- so the Deployment mounts
+# it at /data and points $DATA_DIR at that mount.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

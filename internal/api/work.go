@@ -12,32 +12,30 @@ import (
 
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/forge"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/hub"
-	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/setup"
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/work"
 )
 
-// NewWork serves the routes the plugin's work is read through: the Now page's runs, the Work
-// page's repositories, one thread on its own, and the two panels — an agent's threads and the
-// item an invocation belongs to.
+// The work routes are plain handlers on their own paths; Routes() in routes.go is
+// where they are registered, and the console reaches them through the hub proxy,
+// which is what puts a caller and a credential on the request. Every route is a
+// read made as that caller, and answers with what that caller's credential lets the
+// hub show.
 //
-// They are plain handlers on their own paths, mounted by internal/server under the manifest's
-// api.basePath; the console reaches them through the hub proxy, which is what puts a caller and
-// a credential on the request. Every route is a read made as that caller, and answers with what
-// that caller's credential lets the hub show.
-//
-// The bodies are the plugin's own shapes rather than the work types as Go declares them: a
-// duration goes out in milliseconds, a cost nobody measured goes out as null, and a list that is
-// empty goes out as an empty list rather than a missing one.
-func NewWork(svc *WorkService) http.Handler {
-	mux := http.NewServeMux()
+// The bodies are the plugin's own shapes rather than the work types as Go declares
+// them: a duration goes out in milliseconds, a cost nobody measured goes out as
+// null, and a list that is empty goes out as an empty list rather than a missing
+// one.
 
-	mux.HandleFunc("GET /api/now", func(w http.ResponseWriter, r *http.Request) {
+// nowHandler serves GET /api/now: the runs that have not finished, each with its
+// pages on the forge.
+func nowHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, func(ctx context.Context) (any, error) {
 			since, err := parseSince(r)
 			if err != nil {
 				return nil, err
 			}
-			runs, err := svc.activeSince(ctx, since)
+			runs, err := svc.NowSince(ctx, since)
 			if err != nil {
 				return nil, err
 			}
@@ -45,11 +43,14 @@ func NewWork(svc *WorkService) http.Handler {
 			for _, run := range runs {
 				views = append(views, nowRunToView(run))
 			}
-			return nowResponse{Runs: views}, nil
+			return nowResponse{Runs: views, Reason: svc.emptyReason(ctx)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/work", func(w http.ResponseWriter, r *http.Request) {
+// workHandler serves GET /api/work: the repositories with work in them.
+func workHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, func(ctx context.Context) (any, error) {
 			since, err := parseSince(r)
 			if err != nil {
@@ -64,11 +65,14 @@ func NewWork(svc *WorkService) http.Handler {
 			if err != nil {
 				return nil, err
 			}
-			return workResponse{Repos: reposToViews(groups)}, nil
+			return workResponse{Repos: reposToViews(groups), Reason: svc.emptyReason(ctx)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/work/{owner}/{repo}/{number}", func(w http.ResponseWriter, r *http.Request) {
+// itemHandler serves GET /api/work/{owner}/{repo}/{number}: one thread on its own.
+func itemHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Forgejo's pages are addressable by owner and repository separately, and the
 		// route is written the way the forge's URLs are so the console can build one
 		// from the same two path segments it got the link from.
@@ -89,8 +93,11 @@ func NewWork(svc *WorkService) http.Handler {
 			return itemResponse{Item: itemToView(*item)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/agents/{name}/work", func(w http.ResponseWriter, r *http.Request) {
+// agentWorkHandler serves GET /api/agents/{name}/work: one agent's threads.
+func agentWorkHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		agent := r.PathValue("name")
 
 		serve(w, r, func(ctx context.Context) (any, error) {
@@ -109,8 +116,12 @@ func NewWork(svc *WorkService) http.Handler {
 			return itemsResponse{Items: itemsToViews(items)}, nil
 		})
 	})
+}
 
-	mux.HandleFunc("GET /api/invocations/{id}/work", func(w http.ResponseWriter, r *http.Request) {
+// invocationWorkHandler serves GET /api/invocations/{id}/work: the item one run
+// belongs to, and what the rest of the work on it cost.
+func invocationWorkHandler(svc *WorkService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 
 		serve(w, r, func(ctx context.Context) (any, error) {
@@ -128,8 +139,6 @@ func NewWork(svc *WorkService) http.Handler {
 			}, nil
 		})
 	})
-
-	return mux
 }
 
 // -- the routes' answers ---------------------------------------------------------------
@@ -139,10 +148,18 @@ func NewWork(svc *WorkService) http.Handler {
 
 type nowResponse struct {
 	Runs []runView `json:"runs"`
+
+	// Reason is why the answer is empty when it is empty because nothing is
+	// observed yet — the one empty answer that is not about a quiet period. It
+	// is absent whenever there is something to show.
+	Reason string `json:"reason,omitempty"`
 }
 
 type workResponse struct {
 	Repos []repoView `json:"repos"`
+
+	// Reason carries the same explanation as nowResponse's: see there.
+	Reason string `json:"reason,omitempty"`
 }
 
 type itemResponse struct {
@@ -392,71 +409,36 @@ func notFound(message string) error {
 	return &answerError{status: http.StatusNotFound, message: message}
 }
 
-// ApplyError is returned when Apply.Run fails: it carries both the error message
-// (which names the failing step and service) and the partial report of what was
-// created and rolled back.
-//
-// The report is typed, not an interface{}: the only thing that answers with it reads it
-// as setup.ApplyReport, and an assertion there would be a panic waiting for whoever first
-// constructs one that does not fit.
-type ApplyError struct {
-	message string
-	report  setup.ApplyReport
-}
-
-func (e *ApplyError) Error() string { return "api: apply: " + e.message }
-
 // writeFailure turns what a read came back with into an answer, rendered by
-// RenderFailure — the same rendering the MCP tools refuse with.
+// RenderFailure.
 func writeFailure(w http.ResponseWriter, err error) {
-	status, message, report := RenderFailure(err)
-	if report != nil {
-		// Apply errors return 502 with error message and rollback report
-		writeJSON(w, status, struct {
-			Error  string            `json:"error"`
-			Report setup.ApplyReport `json:"report"`
-		}{
-			Error:  message,
-			Report: *report,
-		})
-		return
-	}
+	status, message := RenderFailure(err)
 	writeError(w, status, message)
 }
 
 // RenderFailure renders what a call came back with as the answer the routes give:
-// status is the status the route writes, message the error text its body carries,
-// and report is the rollback report — non-nil only for a failed apply, whose body
-// carries both. The MCP tools answer with the same message, so a caller refused by
-// a route and a caller refused by a tool read the same words.
+// status is the status the route writes and message the error text its body carries.
+// The MCP tools answer with the same words, so a caller refused by a route and a
+// caller refused by a tool read the same refusal.
 //
-// The three hub answers are the ones a caller has to tell apart: nothing was
+// The hub answers are the ones a caller has to tell apart: nothing was
 // configured, the caller may not see this, the hub did not answer.
-func RenderFailure(err error) (status int, message string, report *setup.ApplyReport) {
-	var applyErr *ApplyError
-	if errors.As(err, &applyErr) {
-		return http.StatusBadGateway, applyErr.message, &applyErr.report
-	}
-
+func RenderFailure(err error) (int, string) {
 	var answer *answerError
 	if errors.As(err, &answer) {
-		return answer.status, answer.message, nil
+		return answer.status, answer.message
 	}
 
 	switch {
 	case errors.Is(err, ErrHubNotConfigured):
 		// A steady state of a plugin run on its own, so it is answered rather than
 		// logged: a plugin that logs on every poll is a plugin nobody reads.
-		return http.StatusServiceUnavailable, "hub not configured", nil
+		return http.StatusServiceUnavailable, "hub not configured"
 	case errors.Is(err, errStore):
 		// The plugin's own database: neither the hub's answer nor the caller's
 		// fault. The text names the query and the directory, never a credential.
 		log.Printf("api: %v", err)
-		return http.StatusInternalServerError, "install store unavailable", nil
-	case errors.Is(err, errSettings):
-		// The same answer for the settings table in that same database.
-		log.Printf("api: %v", err)
-		return http.StatusInternalServerError, "settings store unavailable", nil
+		return http.StatusInternalServerError, "store unavailable"
 	default:
 		// Anything else came from the hub. A 403 is the hub working and saying this
 		// caller may not see it, which is the caller's answer, not a failure to hide;
@@ -464,7 +446,7 @@ func RenderFailure(err error) (status int, message string, report *setup.ApplyRe
 		var statusErr *hub.StatusError
 		if errors.As(err, &statusErr) && statusErr.Code == http.StatusForbidden {
 			log.Printf("api: hub refused the caller (%d)", statusErr.Code)
-			return http.StatusForbidden, "forbidden", nil
+			return http.StatusForbidden, "forbidden"
 		}
 		if errors.As(err, &statusErr) {
 			// The status is the whole of it: a hub error's text names the path, and
@@ -474,7 +456,7 @@ func RenderFailure(err error) (status int, message string, report *setup.ApplyRe
 		} else {
 			log.Printf("api: hub did not answer")
 		}
-		return http.StatusBadGateway, "hub unavailable", nil
+		return http.StatusBadGateway, "hub unavailable"
 	}
 }
 

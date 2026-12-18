@@ -8,7 +8,7 @@ classes stay on the elements that carry them; they are the console theme's hooks
 
 ## FieldGrid — form fields
 
-Every set of form fields (the setup wizard's steps) sits in a `FieldGrid`:
+Every set of form fields (the Settings page's editor) sits in a `FieldGrid`:
 
 - Columns follow the grid's **own container width**, not the viewport: `<640px → 1,
   640–1080 → 2, ≥1080 → 3`, via the exported pure mapping `columnsForWidth`.
@@ -21,8 +21,8 @@ Every set of form fields (the setup wizard's steps) sits in a `FieldGrid`:
 
 ## CardGrid — read-only content tiles
 
-Read-only tiles (the Live board's KPI panels, the detail panel's summary cards, the
-Settings page's compare diff) sit in a `CardGrid`, parameterised by `minTrackWidth` and
+Read-only tiles (the Live board's KPI panels, the detail panel's summary
+cards) sit in a `CardGrid`, parameterised by `minTrackWidth` and
 `maxColumns`: as many equal tracks of at least the track width as fit, clamped between 1
 and `maxColumns` — again by container width, never by viewport.
 

@@ -1,6 +1,8 @@
 apiVersion: v2
 name: forgejo
-description: Forgejo plugin for AInsel (what the agents did on Forgejo, and their setup)
+description: >-
+  Forgejo plugin for AInsel (observes the work AInsel's hand-made agents did on
+  Forgejo)
 type: application
-version: 0.4.0
-appVersion: 0.4.0
+version: 0.5.0
+appVersion: 0.5.0

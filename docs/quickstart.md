@@ -1,13 +1,26 @@
 # Quick Start
 
-Five steps from an empty cluster to an agent that refines the issues you open.
-Plan on ten minutes; the wizard does the rest of the work.
+Four steps from an empty cluster to the work view showing your agents' runs.
+The plugin observes; it creates nothing.
 
 You need an AInsel platform that is already running, a Forgejo instance with an
-organisation to work on, and a **site-admin personal access token** for that
-Forgejo — the wizard creates the bot accounts with it.
+organisation to work on, and the hand-made agents for it — see
+[How the agents are set up](overview#how-the-agents-are-set-up-now) in the
+Overview.
 
-## 1. Install the plugin
+## 1. Build the agents in AInsel
+
+If the agents are not there yet, make them by hand in AInsel:
+
+- one **group per Forgejo organisation**;
+- a **connector** in the group, with the organisation's **webhook** pointed at it;
+- one **refiner, developer and reviewer per repository** — three agents in the
+  group whose display names end with `-refiner`, `-developer` or `-reviewer`.
+  The plugin reads the role off that suffix and nothing else.
+
+The plugin neither creates nor edits any of this.
+
+## 2. Install the plugin
 
 Helm releases are at `oci://ghcr.io/ainsel-project/charts/forgejo`. The chart
 refuses to render without an image digest, because AInsel pins a plugin by digest:
@@ -15,7 +28,7 @@ refuses to render without an image digest, because AInsel pins a plugin by diges
 <!-- x-release-please-start-version -->
 ```bash
 helm install forgejo oci://ghcr.io/ainsel-project/charts/forgejo \
-  --version 0.4.0 \
+  --version 0.5.0 \
   --set image.repository=ghcr.io/ainsel-project/ainsel-plugin-forgejo \
   --set image.digest=sha256:… \
   --set forgejo.baseURL=https://forgejo.example.com
@@ -24,57 +37,35 @@ helm install forgejo oci://ghcr.io/ainsel-project/charts/forgejo \
 
 The digest of a release is printed in that release's workflow job summary.
 Releases are signed keyless; the trust config that accepts them lives in AInsel's
-own values — [Installation](installation) has both.
+own values — [Installation](installation) has both. Every link the plugin shows
+is built from `forgejo.baseURL`, so set it to the Forgejo the agents work on.
 
-## 2. Approve the permissions and grant the group
+## 3. Approve the permissions
 
-The plugin declares 15 permissions: read and write on agents, agent images, personas,
-connectors, triggers and MCP servers, read on invocations and observability, and
-`llm:check` — the question "can this provider and model serve a request?" that
-[Check now](setup#check-now) asks the hub. Approve them at install time or in the
+The plugin declares three, all reads: `invocations:read` (the runs),
+`observability:read` (the token metrics behind cost) and `agents:read` (the
+agent list the observed groups filter). Approve them at install time or in the
 console's permission UI.
 
-Then grant the plugin the AInsel **group** your install will live in:
-**Plugins → Forgejo → Group Access** in the console, or `plugin.groupAccess` in
-the chart, or `set_plugin_group_access` from an MCP session. The plugin's
-background identity — the one that keeps an install in shape when no user is
-behind the call — may act only for groups an admin granted, and the wizard
-refuses a group it cannot act for rather than creating an install nobody can
-reconcile later. See [Credentials and Access](credentials).
+## 4. Add the observed groups
 
-## 3. Run the setup wizard
+Open **Settings** in the console's Forgejo section (admins edit, everyone reads)
+and add the groups the agents live in — or call `observe_update` over MCP with
+the same list. The names are stored as given (trimmed, deduped, sorted) and read
+on every request, so a change applies at once.
 
-**Setup** in the console's Forgejo section (admin only). Eight screens: name the
-install, pick the Forgejo instance and the organisation, point at the forge MCP
-server, hand over the Forgejo admin token, choose the three roles' models and tool
-sets, review, apply, then connect. It is walked through screen by screen in
-[Setup Wizard](setup); the fields and rails are in
-[Roles and Tool Sets](roles-and-tools).
+A group whose agents are not visible to you is still stored: the answer carries
+a **warning** for each name with no visible agent ("typo, or not created yet?"),
+not an error. The work view shows the runs of the observed groups you can see,
+as you — a group you cannot read contributes nothing rather than failing the
+page.
 
-Have ready: the site-admin token, the endpoint of a deployed
-[Forgejo MCP server](https://git.b4mad.industries/agentic-forges/forgejo-mcp), and
-a provider and model per role.
-
-## 4. Verify the webhook
-
-The wizard asks you to make Forgejo send one event — open an issue, or comment on
-one, in any repository of the organisation. The moment that event arrives the
-install is marked **✓ Verified**. If you continue first, that is fine too: the
-background loop marks it verified when the first event lands.
-
-Nothing appears in the work view until a real event has been delivered, so an
-install that has never seen one reads "Waiting for first event" — which is the
-plugin being honest rather than broken.
-
-## 5. Open an issue and watch the refiner answer
-
-Open an issue that mentions the refiner's bot login, and watch the run on the
-[Live Board](live-board). The refiner reads the issue and the code, and posts a
-refinement with the plan; the developer and the reviewer are woken by the handoff
-@mentions the workflow skill defines — [The Forgejo Workflow Skill](workflow-skill).
+With no group observed the work view says *"no AInsel groups are observed yet —
+add groups in the plugin's Settings to see its work"*, which is the plugin being
+honest rather than broken.
 
 ## Where to go next
 
-- [Installation](installation) — the chart, the signature, the values, uninstall order
-- [Setup Wizard](setup) — the wizard screen by screen, including edits, removal and the orphan sweep
-- [Troubleshooting](troubleshooting) — what to check when no event arrives
+- [Installation](installation) — the chart, the signature, the values
+- [Work View](work-view) — how runs are matched to issues and pull requests
+- [Troubleshooting](troubleshooting) — what to check when nothing arrives

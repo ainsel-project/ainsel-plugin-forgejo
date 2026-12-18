@@ -1,6 +1,6 @@
 # Work view
 
-The work view shows what AInsel agents are doing on Forgejo: repositories, the issues and pull requests in each, the runs that touched them, and their cumulative cost and duration.
+The work view shows what AInsel agents are doing on Forgejo: repositories, the issues and pull requests in each, the runs that touched them, and their cumulative cost and duration. It shows the runs of the agents in the **observed groups** — the AInsel group names set on the plugin's Settings page or with `observe_update` — and a run's role is the suffix of its agent's display name (`-refiner`, `-developer`, `-reviewer`); an agent without such a suffix keeps its runs with an empty role.
 
 Only work that AInsel runs touched appears in the view. Runs with no subject (e.g., cron or panel invocations) are excluded, as are events older than AInsel's retention window.
 
@@ -98,9 +98,4 @@ The panel closes from its **Close details** control, which returns to the table 
 
 ## MCP tools
 
-The plugin also exposes two read-only MCP tools for agents to inspect what is in flight:
-
-- `list_work` — filter work items by repository, agent or time range, with Forgejo URLs, cost, duration and run count.
-- `get_work_item` — fetch one work item by repository and issue/PR number, with all its runs.
-
-These are useful for agents that need to know what other agents are working on, without scraping the forge directly.
+Every API route has an MCP tool, so the work view is also reachable over MCP — `list_work` for the threads, `get_work_item` for one thread, `get_agent_work` for one agent, `list_now` for the runs in flight. The mapping is in [HTTP API](api-reference) and the arguments in [MCP Tools](mcp-tools). These are useful for agents that need to know what other agents are working on, without scraping the forge directly.

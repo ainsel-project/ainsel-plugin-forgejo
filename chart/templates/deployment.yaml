@@ -50,12 +50,13 @@ spec:
             # calls disabled.
             - name: HUB_URL
               value: {{ .Values.hub.url | quote }}
-            # The Forgejo instance the plugin talks about, offered to the setup
-            # wizard as its default. The links the plugin shows are built from it,
-            # so an install pointed at another Forgejo sets it there.
+            # The Forgejo instance the plugin talks about. The links the plugin
+            # shows are built from it, so an install pointed at another Forgejo
+            # sets it there.
             - name: FORGEJO_BASE_URL
               value: {{ .Values.forgejo.baseURL | quote }}
-            # Where the plugin keeps its install store. It is a fixed path, and it
+            # Where the plugin keeps its store: the event-subject cache and the
+            # observed groups. It is a fixed path, and it
             # is the mountPath of the data volume below: the two are the same
             # directory, pinned together by chart/tests/render_test.sh.
             - name: DATA_DIR

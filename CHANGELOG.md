@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.5.0](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **chart:** manifest and chart for the observation-only plugin
+* **ui:** drop the setup wizard; Settings holds the observed groups
+* agent provisioning is gone — the setup routes, settings routes, installs table, reconcile loop, cutover, skill documents and the setup/settings/orphans/instances MCP tools are removed. Observed groups are set in the plugin's Settings page or with the observe_update MCP tool; the legacy installs table is dropped on open and event_subjects and observed_groups are kept.
+
+### Features
+
+* **#40:** finish the move to the console's layout classes ([de553d3](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/de553d343ccc69a2e274cc59f20c4cb16c252d41))
+* **chart:** manifest and chart for the observation-only plugin ([da8ca88](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/da8ca886e4f2a7a7beb89c77f45c2b3964c5735d))
+* observed AInsel groups, set in the console or over MCP; MCP tools for every route ([a11dcfa](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/a11dcfa6be28d79ccfeb42a62ac1c710f21c53f6))
+* remove agent provisioning; the plugin only observes ([285b6b0](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/285b6b0de1dd67f3166b124e11a4dbe4fd000cb4))
+* **ui:** drop the setup wizard; Settings holds the observed groups ([f3bdc98](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/f3bdc98f0901f68b62531085cf45578f9642968d))
+
+
+### Bug Fixes
+
+* **deps:** build with go1.26.12 (net/http advisories) ([10df39b](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/10df39b0b7fae164f90da8c5be18eea37ed513fb))
+* **deps:** build with go1.26.12 for GO-2026-7049, GO-2026-7051, GO-2026-7052 ([7bfcbc5](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/7bfcbc5d856a480f4031e5ba90c035710737a60c))
+* observed groups warn instead of reading the hub group list plugins may not read ([da940a3](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/da940a3660cc6e33d4fc54ef7c7893006898f9c8))
+
 ## [0.4.0](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.3.0...v0.4.0) (2026-12-05)
 
 

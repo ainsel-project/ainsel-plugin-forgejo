@@ -8,8 +8,7 @@ directory the console's Docs page serves.
 
 A Vite + React app that renders `docs/` as a docsify-style site: `docs/_sidebar.md` drives
 the navigation, and each page is fetched from `docs/` at runtime (the build copies `docs/`
-into `dist/docs/`). `docs/design/` is not published — it is the reasoning behind
-the wizard, and it stays in git where the links to it work.
+into `dist/docs/`).
 
 The design system and the Docs page layout are **vendored** under `src/design/` and
 `src/components/`, copied from AInsel rather than imported from a sibling checkout: this
@@ -73,5 +72,5 @@ decides whether to publish.
 Drop a markdown file into `docs/` and add a `- [Title](slug)` line to `docs/_sidebar.md` —
 no changes here required. The two belong together: a file the sidebar does not name fails
 `pnpm test` as an orphan. Link between docs with the bare slug (`[Live board](live-board)`),
-not a `.md` path, so the link becomes an in-site route; `[Setup](setup#check-now)` reaches a
+not a `.md` path, so the link becomes an in-site route; `[MCP tools](mcp-tools#observe_update)` reaches a
 heading in another doc.

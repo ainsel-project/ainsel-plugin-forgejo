@@ -9,12 +9,6 @@ import (
 	"github.com/ainsel-project/ainsel-plugin-forgejo/internal/manifest"
 )
 
-// servedSkills is the skill tree these manifests are checked against: one
-// document, at the path the shipped manifest declares it at.
-func servedSkills() map[string]string {
-	return map[string]string{"/skills/forgejo/SKILL.md": "# forgejo\n"}
-}
-
 // routes builds a manifest that declares the paths New mounts, with one field
 // left for a test to break.
 func routes(apiBase, mcpPath, uiEntry string) *manifest.Manifest {
@@ -86,7 +80,7 @@ func TestCheckManifestRoutes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckManifestRoutes(tt.m, servedSkills())
+			err := CheckManifestRoutes(tt.m)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("CheckManifestRoutes = %v, want nil", err)
@@ -110,7 +104,7 @@ func TestCheckManifestRoutes(t *testing.T) {
 	t.Run("two mismatches are both reported", func(t *testing.T) {
 		// Both problems at once, so a copier who renamed two paths fixes both on
 		// the first run instead of one per restart.
-		err := CheckManifestRoutes(routes("/apis", "/mcp/v2", "/ui/index.js"), servedSkills())
+		err := CheckManifestRoutes(routes("/apis", "/mcp/v2", "/ui/index.js"))
 		if err == nil {
 			t.Fatal("CheckManifestRoutes = nil, want both mismatches")
 		}
@@ -130,116 +124,8 @@ func TestCheckManifestRoutesShippedManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse embedded manifest: %v", err)
 	}
-	if err := CheckManifestRoutes(m, forgejo.Skills()); err != nil {
+	if err := CheckManifestRoutes(m); err != nil {
 		t.Errorf("the shipped manifest fails its own route check: %v", err)
-	}
-}
-
-// skill declares one skill the way a manifest does, for the cases below.
-func skill(path string) []manifest.SkillSpec {
-	return []manifest.SkillSpec{{Name: "forgejo", Description: "A skill", Path: path}}
-}
-
-// TestCheckManifestRoutesSkills pins the other half of "the manifest is what the
-// hub comes to read": a declared skill is a document the hub fetches off the pod
-// and stores as a platform skill, so a manifest that names a path the binary
-// serves nothing at leaves a skill row holding nothing, silently. The check has to
-// say which side to fix.
-func TestCheckManifestRoutesSkills(t *testing.T) {
-	tests := []struct {
-		name    string
-		skills  []manifest.SkillSpec
-		served  map[string]string
-		wantErr string // substring of the joined error; "" means no error wanted
-	}{
-		{
-			// A plugin with no skill is a plugin with nothing to fetch.
-			name: "no skill declared, none served",
-		},
-		{
-			name:   "declared skill is served",
-			skills: skill("/skills/forgejo/SKILL.md"),
-			served: servedSkills(),
-		},
-		{
-			name:    "declared skill is not served",
-			skills:  skill("/skills/forgejo/GUIDE.md"),
-			served:  servedSkills(),
-			wantErr: `skills[0].path is "/skills/forgejo/GUIDE.md", but no document is served there`,
-		},
-		{
-			name:    "declared skill is served an empty body",
-			skills:  skill("/skills/forgejo/SKILL.md"),
-			served:  map[string]string{"/skills/forgejo/SKILL.md": ""},
-			wantErr: `skills[0].path is "/skills/forgejo/SKILL.md", but no document is served there`,
-		},
-		{
-			name:    "skill declared but the server is built with none",
-			skills:  skill("/skills/forgejo/SKILL.md"),
-			wantErr: "no skill documents",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := routes("/api", "/mcp", "/ui/index.js")
-			m.Skills = tt.skills
-
-			err := CheckManifestRoutes(m, tt.served)
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("CheckManifestRoutes = %v, want nil", err)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatalf("CheckManifestRoutes = nil, want an error mentioning %q", tt.wantErr)
-			}
-			if !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("error = %v, want it to mention %q", err, tt.wantErr)
-			}
-		})
-	}
-}
-
-// TestShippedManifestDeclaresTheForgejoSkill pins what the hub registers from the
-// shipped manifest: both tools read-only and for everyone, and the one skill
-// document the plugin ships, named the way the hub names a plugin skill row.
-func TestShippedManifestDeclaresTheForgejoSkill(t *testing.T) {
-	m, err := manifest.Parse(forgejo.ManifestJSON)
-	if err != nil {
-		t.Fatalf("parse embedded manifest: %v", err)
-	}
-
-	// Both tools are reads a caller in front of a browser and an agent run both
-	// need, so both are declared "both" rather than left to the default: a tool
-	// that means "everyone" and a tool nobody thought about should not look the
-	// same in the manifest.
-	for _, tool := range []string{"list_work", "get_work_item"} {
-		if got := m.ToolAudience(tool); got != manifest.AudienceBoth {
-			t.Errorf("ToolAudience(%q) = %q, want %q", tool, got, manifest.AudienceBoth)
-		}
-	}
-
-	// The setup trio is operator-facing: it is the console's wizard reached
-	// without the browser, and an agent run has no business planning or applying
-	// an install. "operator" is what keeps them out of an agent's tool set.
-	for _, tool := range []string{"setup_options", "setup_plan", "setup_apply"} {
-		if got := m.ToolAudience(tool); got != manifest.AudienceOperator {
-			t.Errorf("ToolAudience(%q) = %q, want %q", tool, got, manifest.AudienceOperator)
-		}
-	}
-
-	if len(m.Skills) != 1 {
-		t.Fatalf("manifest declares %d skills, want the one forgejo skill", len(m.Skills))
-	}
-	want := manifest.SkillSpec{
-		Name:        "forgejo",
-		Description: "How Forgejo agents hand off work and read what AInsel did",
-		Path:        "/skills/forgejo/SKILL.md",
-	}
-	if m.Skills[0] != want {
-		t.Errorf("manifest skills[0] = %+v, want %+v", m.Skills[0], want)
 	}
 }
 
@@ -268,8 +154,9 @@ func TestShippedManifestIsValid(t *testing.T) {
 
 	// The console imports the bundle once and resolves each page by the name in
 	// ui.pages[].component, so every page has to name an export the bundle has.
-	// Setup is the admin's page: it is the one that reaches other people's
-	// credentials, so it is the one the console keeps from everyone else.
+	// Three pages and nothing else: Live, Work and Settings. Settings is no one's
+	// secret — a non-admin reads the observed-groups list there, the edit controls
+	// are what the page hides from them — so no page carries an admin visibility.
 	wantPages := []struct {
 		path       string
 		component  string
@@ -277,11 +164,14 @@ func TestShippedManifestIsValid(t *testing.T) {
 	}{
 		{"/now", "LivePage", ""},
 		{"/work", "WorkPage", ""},
-		{"/setup", "SetupPage", manifest.PageVisibilityAdmin},
+		{"/settings", "SettingsPage", ""},
 	}
 	byPath := make(map[string]manifest.Page, len(m.UI.Pages))
 	for _, page := range m.UI.Pages {
 		byPath[page.Path] = page
+	}
+	if len(m.UI.Pages) != len(wantPages) {
+		t.Errorf("manifest has %d pages, want exactly %d: %+v", len(m.UI.Pages), len(wantPages), m.UI.Pages)
 	}
 	for _, want := range wantPages {
 		page, ok := byPath[want.path]
@@ -309,31 +199,59 @@ func TestShippedManifestIsValid(t *testing.T) {
 		t.Errorf("manifest fills %d slots, want the invocation and the agent panel", len(m.UI.Slots))
 	}
 
-	// What the plugin asks for is the whole ask: an entry the platform does not
-	// know is refused by Parse, and one it knows but this plugin never calls is a
-	// grant no admin needs to weigh.
+	// What the plugin asks for is the whole ask, and every entry of it is the
+	// whole ask in miniature: an entry the platform does not know is refused by
+	// Parse, and one it knows but this plugin never calls is a grant no admin
+	// needs to weigh. The three are exactly the reads internal/hub makes on the
+	// hub, and each maps to a route rule in the hub's plugin route gate:
+	// agents:read for GET /api/v1/agents (ListAgents), invocations:read for GET
+	// /api/v1/invocations and /api/v1/events/{id} (Runs), observability:read for
+	// GET /api/v1/observability/metrics/tokens/by-event (the token metrics).
+	// There is no groups permission to ask for: the hub's vocabulary has none,
+	// and GET /api/v1/groups is listed there as a route the plugin credential
+	// does not reach at all — the observed-groups write stores the names it is
+	// given and reads only the caller's agent list, which agents:read reaches.
 	wantPermissions := []string{
 		"invocations:read",
 		"observability:read",
 		"agents:read",
-		"agents:write",
-		"agent-images:read",
-		"agent-images:write",
-		"personas:read",
-		"personas:write",
-		"connectors:read",
-		"connectors:write",
-		"triggers:read",
-		"triggers:write",
-		"llm:check",
-		"mcp-servers:read",
-		"mcp-servers:write",
 	}
 	got := append([]string(nil), m.Permissions...)
 	slices.Sort(got)
 	slices.Sort(wantPermissions)
 	if !slices.Equal(got, wantPermissions) {
 		t.Errorf("manifest permissions = %v, want %v", got, wantPermissions)
+	}
+
+	// The plugin contributes no skill rows: every route of an observation-only
+	// plugin has an MCP tool, and a skill document would be a second, stale way
+	// to say the same thing.
+	if len(m.Skills) != 0 {
+		t.Errorf("manifest declares %d skills (%+v), want none", len(m.Skills), m.Skills)
+	}
+
+	// Every API route has an MCP tool (the parity test in internal/mcp pins the
+	// tools themselves); this pins the audience each is exposed to: the six
+	// reads answer any caller, the one write is for the operator.
+	wantAudience := map[string]string{
+		"list_now":            manifest.AudienceBoth,
+		"list_work":           manifest.AudienceBoth,
+		"get_work_item":       manifest.AudienceBoth,
+		"get_agent_work":      manifest.AudienceBoth,
+		"get_invocation_work": manifest.AudienceBoth,
+		"observe_get":         manifest.AudienceBoth,
+		"observe_update":      manifest.AudienceOperator,
+	}
+	if m.MCP == nil {
+		t.Fatal("manifest has no mcp spec, want the seven tools' audiences")
+	}
+	if len(m.MCP.Audience) != len(wantAudience) {
+		t.Errorf("manifest declares %d tool audiences (%v), want %d", len(m.MCP.Audience), m.MCP.Audience, len(wantAudience))
+	}
+	for tool, want := range wantAudience {
+		if got := m.MCP.Audience[tool]; got != want {
+			t.Errorf("mcp.audience[%q] = %q, want %q", tool, got, want)
+		}
 	}
 }
 

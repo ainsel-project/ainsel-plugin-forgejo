@@ -32,16 +32,28 @@ export const post = vi.fn<(path: string, body?: unknown) => Promise<unknown>>();
 // stand-in does too.
 export const put = vi.fn<(path: string, body?: unknown) => Promise<unknown>>();
 
+// The caller as the hub resolved it: tests shape it through the exported object
+// (an admin flips `isAdmin` and fills `groups`) and reset it in beforeEach.
+export const user = {
+  sub: "u-1",
+  username: "acme-dev",
+  isAdmin: false,
+  groups: [] as { id: string; name: string; role: string }[],
+};
+
+// The console's page navigation. Tests assert on it rather than following it.
+export const navigate = vi.fn<(to: string) => void>();
+
 // The context `usePluginContext` returns for plugin `forgejo`.
 const api = { get, post, put } as unknown as HttpClient;
 
 export function usePluginContext(): PluginContextValue {
   return {
     pluginId: "forgejo",
-    user: { sub: "u-1", username: "acme-dev", isAdmin: false, groups: [] },
+    user,
     hub: api,
     api,
-    navigate: () => {},
+    navigate,
     theme: "light",
   };
 }

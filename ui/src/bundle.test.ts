@@ -69,18 +69,13 @@ function importSpecifiers(source: string): string[] {
   return [...new Set(specifiers)];
 }
 
-// The component names the manifest resolves: every page's `component` and every
-// slot's. They are read from the shipped manifest rather than written down a second
-// time here, because the two disagreeing is exactly what this test is for.
-function manifestComponents(): string[] {
-  const manifest = JSON.parse(readFileSync(join(uiRoot, "..", "ainsel-plugin.json"), "utf8")) as {
-    ui?: { pages?: { component?: string }[]; slots?: Record<string, string> };
-  };
-  return [
-    ...(manifest.ui?.pages ?? []).map((page) => page.component ?? ""),
-    ...Object.values(manifest.ui?.slots ?? {}),
-  ].filter((name) => name !== "");
-}
+// The components the built bundle must export. The console resolves each page and
+// slot by name, so a name the bundle does not export is a page that renders
+// nothing. The list is the manifest's, and only the manifest's: Live, Work and
+// Settings (the observation-only pages) plus the two slots. SetupPage and the
+// old settings page left the bundle with the wizard; a page the manifest does
+// not declare must not creep back in as an export.
+const EXPECTED_COMPONENTS = ["LivePage", "WorkPage", "SettingsPage", "ForgejoInvocationPanel", "ForgejoAgentPanel"];
 
 // Whether the ES bundle exports `name`: either in a trailing
 // `export { ... }` statement (honouring `local as exported` renames) or
@@ -119,16 +114,17 @@ describe("dist/index.js", () => {
     expect(source).toMatch(/\bimport\b[^;]*from\s*["']@ainsel\/plugin-sdk["']/);
   });
 
-  it("exports every component the manifest names", () => {
+  it("exports every page and slot component the console resolves", () => {
     // The console loads this bundle and resolves each page and each slot by the
-    // name the manifest carries, so a name the manifest has and the bundle does
-    // not export is a page that renders nothing.
-    const components = manifestComponents();
-    // Four pages and two slots: the count is checked so a manifest whose names
+    // name the manifest carries, so a name the bundle does not export is a page
+    // that renders nothing. Three pages and two slots: the count is checked so a list whose names
     // went missing cannot make the loop below vacuous.
-    expect(components).toHaveLength(6);
-    for (const name of components) {
+    expect(EXPECTED_COMPONENTS).toHaveLength(5);
+    for (const name of EXPECTED_COMPONENTS) {
       expect(hasExport(bundle(), name)).toBe(true);
+    }
+    for (const gone of ["SetupPage", "SettingsForm"]) {
+      expect(hasExport(bundle(), gone)).toBe(false);
     }
   });
 

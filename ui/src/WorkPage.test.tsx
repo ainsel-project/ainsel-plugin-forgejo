@@ -841,7 +841,26 @@ describe("WorkPage pagination", () => {
       expect(isAllowedClass(cls)).toBe(true);
     }
   });
+  it("shows the empty-answer reason with a link to the Settings page", async () => {
+    answers({ repos: [], reason: NO_GROUPS_REASON });
+
+    render(<WorkPage />);
+    expect(await screen.findByText(NO_GROUPS_REASON)).toBeDefined();
+
+    const link = screen.getByRole("link", { name: "Settings" });
+    expect(link.getAttribute("href")).toContain("settings");
+  });
+
+  it("shows no reason line when the answer carries none", async () => {
+    answers({ repos: [] });
+
+    render(<WorkPage />);
+    await screen.findByText("No issues or pull requests worked on yet");
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+  });
 });
+
+const NO_GROUPS_REASON = "no AInsel groups are observed yet — add groups in the plugin's Settings to see its work";
 
 function emittedClasses(container: HTMLElement): string[] {
   return [...container.querySelectorAll("[class]")].flatMap((element) => [...element.classList]);

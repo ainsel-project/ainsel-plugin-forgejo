@@ -29,7 +29,7 @@ resource (which must be named exactly the plugin id).
 {{- end -}}
 
 {{/*
-Name of the PersistentVolumeClaim holding the plugin's install store. It is the
+Name of the PersistentVolumeClaim holding the plugin's store. It is the
 fullname with a suffix, not the fullname itself: the Deployment, the Service and
 the NetworkPolicy already carry that name, and a volume that shares it reads as
 a second object for the same thing.

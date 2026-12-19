@@ -1,7 +1,7 @@
 {
   "id": "forgejo",
   "displayName": "Forgejo",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "pluginApi": "1.1",
   "description": "The work AInsel's hand-made agents did on Forgejo: runs, live board and the groups observed.",
   "ui": {

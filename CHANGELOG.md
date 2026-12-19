@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.5.0...v0.5.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** parse secret scan workflow YAML ([4d40aba](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/4d40aba5e497291e1a61c020f8a571a74296b6b0))
+* **ci:** parse secret scan workflow YAML ([a76b11d](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/a76b11daaba75f7c2317e240b1868a540b0b2f68))
+
 ## [0.5.0](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 

@@ -46,7 +46,7 @@ jobs:
       # The workflow token on purpose, never a PAT: a tag pushed with a PAT
       # would also fire release.yml's own tag trigger, and the release would be
       # published twice.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           target-branch: main

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.1](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.5.0...v0.5.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ci:** parse secret scan workflow YAML ([4d40aba](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/4d40aba5e497291e1a61c020f8a571a74296b6b0))
+* **ci:** parse secret scan workflow YAML ([a76b11d](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/a76b11daaba75f7c2317e240b1868a540b0b2f68))
+* **docs-site:** use TypeScript 6 API for typescript-eslint ([b12c9c7](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/b12c9c7ec941cdd9c98f314bd7db60c6d126cb58))
+* **hub:** retry rate-limited hub reads and keep what a failed read already learned ([94d8458](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/94d845850b2bb55cfaaeded12a111c57096aad5f))
+* **hub:** retry rate-limited hub reads and keep what a failed read already learned ([9f8481a](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/9f8481a9a59030f25d55056ff5596e51edad357e))
+* **ui:** use TypeScript 6 API for typescript-eslint ([b66f57c](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/b66f57c47db404feee3e84f90fa9ea4ae09fc9dc))
+
 ## [0.5.0](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 

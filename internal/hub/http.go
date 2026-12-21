@@ -365,10 +365,14 @@ func (c *HTTPClient) Runs(ctx context.Context, q RunsQuery) ([]work.Run, error) 
 				if readErr == nil {
 					readErr = err
 				}
-				// One event the hub would not answer fails the read — there is no honest
-				// page to show without it — so the reads still waiting stop instead of
-				// asking a hub that is already in trouble for more.
-				cancelReads()
+				// One unanswered event still fails the page. A hub that answered with a
+				// status answers quickly, so the other reads go on and their final answers
+				// are cached for the next page. A hub that did not answer at all would make
+				// every waiting read sit out its timeout, so those reads stop instead.
+				var se *StatusError
+				if !errors.As(err, &se) {
+					cancelReads()
+				}
 				return
 			}
 			subjects[eventID] = subject
@@ -376,17 +380,20 @@ func (c *HTTPClient) Runs(ctx context.Context, q RunsQuery) ([]work.Run, error) 
 		}(eventID)
 	}
 	wg.Wait()
-	if readErr != nil {
-		return nil, readErr
-	}
 
-	// The read answered, so what it saw of the hub is worth keeping: the next page
-	// asks the cache before it asks the hub. A cache that cannot be written is
-	// logged and let go — the runs are the answer either way.
+	// Every subject read successfully is final, so it is cached even when another event
+	// failed and this call returns an error. A cache write failure is only logged and
+	// never hides the event read error.
 	if q.Cache != nil && len(newSubjects) > 0 {
 		if err := q.Cache.PutSubjects(ctx, newSubjects, time.Now()); err != nil {
 			log.Printf("hub: subject cache write: %v", err)
 		}
+	}
+
+	// An unanswered event still fails the page; the cache write above preserves the
+	// answers that were already read.
+	if readErr != nil {
+		return nil, readErr
 	}
 
 	runs := make([]work.Run, 0, len(kept))

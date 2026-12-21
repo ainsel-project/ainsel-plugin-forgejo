@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -384,6 +385,8 @@ func TestRunsUnknownCostAndMissingSubject(t *testing.T) {
 	h.reply(http.MethodGet, "/api/v1/observability/metrics/tokens/by-event", http.StatusServiceUnavailable, `{}`)
 
 	c := h.client()
+	// Retries are not the subject of this test, so their waits do not need real time.
+	c.transport.sleep = func(context.Context, time.Duration) error { return nil }
 	runs, err := c.Runs(WithBackground(context.Background()), RunsQuery{Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Costs: true})
 	if err != nil {
 		t.Fatalf("Runs: %v", err)
@@ -1055,26 +1058,27 @@ func TestRunsCacheErrorsDoNotFailRuns(t *testing.T) {
 	}
 }
 
-// TestRunsFetchErrorWritesNothing keeps a failed read out of the cache: an event the
-// hub answered 500 for has not been seen, and writing its subject would turn a hub in
-// trouble into a permanently wrong answer.
-func TestRunsFetchErrorWritesNothing(t *testing.T) {
+// TestRunsFetchErrorStillCachesWhatItRead checks that a failed event read does not
+// discard the other final answers. The successful subject is cached even though Runs
+// still fails because the second event has no answer.
+func TestRunsFetchErrorStillCachesWhatItRead(t *testing.T) {
 	h := newHubServer(t)
-	h.get("/api/v1/invocations", `{"invocations":[
-		{"id":"inv-1","agentName":"developer","status":"success","connector":"c-1","eventId":"evt-1",
-		 "startTime":"2026-10-22T10:00:00Z"}
-	],"total":1,"page":1,"pageSize":200,"totalPages":1}`)
-	h.reply(http.MethodGet, "/api/v1/events/evt-1", http.StatusInternalServerError, `{}`)
+	h.get("/api/v1/invocations", subjectInvocations)
+	h.get("/api/v1/events/evt-1", issueEvent("evt-1", 1))
+	h.reply(http.MethodGet, "/api/v1/events/evt-2", http.StatusInternalServerError, `{}`)
 
 	cache := &memCache{}
 	c := h.client()
 	if _, err := c.Runs(WithBackground(context.Background()), RunsQuery{
-		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0), Cache: cache,
+		Connectors: []string{"c-1"}, Agents: []string{"developer", "refiner"}, Since: time.Unix(0, 0), Cache: cache,
 	}); err == nil {
-		t.Fatal("Runs succeeded with a hub that answered 500 for the event")
+		t.Fatal("Runs succeeded with a hub that answered 500 for one event")
 	}
-	if n := cache.putCount(); n != 0 {
-		t.Errorf("PutSubjects was called %d times, want 0 — nothing from a failed read is cached", n)
+	if got, ok := cache.stored("evt-1"); !ok || got.Number != 1 {
+		t.Errorf("cache holds %+v for evt-1 (present: %v), want the successful subject", got, ok)
+	}
+	if _, ok := cache.stored("evt-2"); ok {
+		t.Error("the failed event was put into the cache")
 	}
 }
 
@@ -1117,5 +1121,46 @@ func TestCallWithoutCredentialOrBackgroundFails(t *testing.T) {
 	// background mint the caller never authorised.
 	if len(h.seen) != 0 {
 		t.Errorf("hub was called %d times, want no call at all", len(h.seen))
+	}
+}
+
+// TestRunsUnreachableHubStopsWaitingReads keeps a hub that does not answer from holding
+// every queued event read for its full timeout: the first transport failure cancels the
+// reads that have not started.
+func TestRunsUnreachableHubStopsWaitingReads(t *testing.T) {
+	h := newHubServer(t)
+	var b strings.Builder
+	b.WriteString(`{"invocations":[`)
+	for i := 0; i < 40; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"id":"inv-%d","agentName":"developer","status":"success","connector":"c-1","eventId":"evt-%d","startTime":"2026-10-22T10:00:00Z"}`, i, i)
+	}
+	b.WriteString(`],"total":40,"page":1,"pageSize":200,"totalPages":1}`)
+	h.get("/api/v1/invocations", b.String())
+
+	var events atomic.Int32
+	for i := 0; i < 40; i++ {
+		h.route(http.MethodGet, fmt.Sprintf("/api/v1/events/evt-%d", i), func(w http.ResponseWriter, _ *http.Request, _ int) {
+			events.Add(1)
+			// Dropping the connection is a transport error, not a status.
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Errorf("hijack: %v", err)
+				return
+			}
+			_ = conn.Close()
+		})
+	}
+
+	c := h.client()
+	if _, err := c.Runs(WithBackground(context.Background()), RunsQuery{
+		Connectors: []string{"c-1"}, Agents: []string{"developer"}, Since: time.Unix(0, 0),
+	}); err == nil {
+		t.Fatal("Runs succeeded with a hub that dropped every event read")
+	}
+	if n := events.Load(); n >= 40 {
+		t.Errorf("the hub was asked for %d events, want the waiting reads stopped after the first failure", n)
 	}
 }

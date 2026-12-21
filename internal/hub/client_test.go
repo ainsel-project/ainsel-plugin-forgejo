@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -71,6 +72,194 @@ func hubStub(t *testing.T, status int, body string) (*Transport, *recordedReques
 	t.Cleanup(srv.Close)
 
 	return NewTransport(srv.URL), rec
+}
+
+// hubAnswer is one response in a sequence. retryAfter is omitted when it is empty.
+type hubAnswer struct {
+	status     int
+	body       string
+	retryAfter string
+}
+
+// sequenceHub answers each request with the next response in answers. The request
+// counter lets a test check both the number of attempts and the responses they saw.
+func sequenceHub(t *testing.T, answers ...hubAnswer) (*Transport, *atomic.Int32) {
+	t.Helper()
+
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := int(requests.Add(1)) - 1
+		if n >= len(answers) {
+			t.Errorf("unexpected extra hub request %d", n+1)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		answer := answers[n]
+		if answer.retryAfter != "" {
+			w.Header().Set("Retry-After", answer.retryAfter)
+		}
+		w.WriteHeader(answer.status)
+		_, _ = w.Write([]byte(answer.body))
+	}))
+	t.Cleanup(srv.Close)
+	return NewTransport(srv.URL), &requests
+}
+
+// TestGetRetriesRateLimitedRead checks that a rate-limited read is retried from the
+// Retry-After delay rather than giving up on the first response.
+func TestGetRetriesRateLimitedRead(t *testing.T) {
+	c, requests := sequenceHub(t,
+		hubAnswer{status: http.StatusTooManyRequests, retryAfter: "1"},
+		hubAnswer{status: http.StatusTooManyRequests, retryAfter: "1"},
+		hubAnswer{status: http.StatusOK, body: `{"value":"ok"}`},
+	)
+	var waits []time.Duration
+	c.sleep = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+
+	var out struct {
+		Value string `json:"value"`
+	}
+	if err := c.GetJSON(context.Background(), "test-credential", "/api/v1/events/evt-1", nil, &out); err != nil {
+		t.Fatalf("GetJSON: %v", err)
+	}
+	if out.Value != "ok" {
+		t.Errorf("decoded value = %q, want ok", out.Value)
+	}
+	if got := requests.Load(); got != 3 {
+		t.Errorf("requests = %d, want 3", got)
+	}
+	if len(waits) != 2 || waits[0] != time.Second || waits[1] != time.Second {
+		t.Errorf("retry waits = %v, want two 1s waits", waits)
+	}
+}
+
+// TestGetRetriesServiceUnavailable checks that a temporary hub outage is retried too.
+func TestGetRetriesServiceUnavailable(t *testing.T) {
+	c, requests := sequenceHub(t,
+		hubAnswer{status: http.StatusServiceUnavailable, retryAfter: "1"},
+		hubAnswer{status: http.StatusOK, body: `{}`},
+	)
+	c.sleep = func(_ context.Context, d time.Duration) error {
+		if d != time.Second {
+			t.Errorf("retry wait = %s, want 1s", d)
+		}
+		return nil
+	}
+
+	if err := c.GetJSON(context.Background(), "test-credential", "/api/v1/events/evt-1", nil, nil); err != nil {
+		t.Fatalf("GetJSON: %v", err)
+	}
+	if got := requests.Load(); got != 2 {
+		t.Errorf("requests = %d, want 2", got)
+	}
+}
+
+// TestGetGivesUpAfterThreeRetries checks that the initial attempt and three retries
+// are the whole retry budget, and that the final failure keeps its status error.
+func TestGetGivesUpAfterThreeRetries(t *testing.T) {
+	answers := make([]hubAnswer, 4)
+	for i := range answers {
+		answers[i] = hubAnswer{status: http.StatusTooManyRequests, retryAfter: "1"}
+	}
+	c, requests := sequenceHub(t, answers...)
+	var waits int
+	c.sleep = func(_ context.Context, d time.Duration) error {
+		waits++
+		if d != time.Second {
+			t.Errorf("retry wait = %s, want 1s", d)
+		}
+		return nil
+	}
+
+	err := c.GetJSON(context.Background(), "test-credential", "/api/v1/events/evt-1", nil, nil)
+	var se *StatusError
+	if !errors.As(err, &se) {
+		t.Fatalf("error = %v, want a *StatusError", err)
+	}
+	if se.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d, want 429", se.Code)
+	}
+	if got := requests.Load(); got != 4 {
+		t.Errorf("requests = %d, want 4", got)
+	}
+	if waits != 3 {
+		t.Errorf("retry waits = %d, want 3", waits)
+	}
+	if strings.Contains(err.Error(), "test-credential") {
+		t.Errorf("error %q leaks the credential", err)
+	}
+}
+
+// TestGetRetryHonoursContext checks that cancellation interrupts a retry wait and
+// prevents another request from being made.
+func TestGetRetryHonoursContext(t *testing.T) {
+	c, requests := sequenceHub(t,
+		hubAnswer{status: http.StatusTooManyRequests, retryAfter: "1"},
+		hubAnswer{status: http.StatusOK, body: `{}`},
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	c.sleep = func(sleepCtx context.Context, _ time.Duration) error {
+		cancel()
+		<-sleepCtx.Done()
+		return sleepCtx.Err()
+	}
+
+	err := c.GetJSON(ctx, "test-credential", "/api/v1/events/evt-1", nil, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context cancellation", err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
+	}
+}
+
+// TestRetryAfterIsCapped checks that a long hub delay cannot hold a request for more
+// than the transport's five-second retry bound.
+func TestRetryAfterIsCapped(t *testing.T) {
+	c, _ := sequenceHub(t,
+		hubAnswer{status: http.StatusTooManyRequests, retryAfter: "60"},
+		hubAnswer{status: http.StatusOK, body: `{}`},
+	)
+	var wait time.Duration
+	c.sleep = func(_ context.Context, d time.Duration) error {
+		wait = d
+		return nil
+	}
+
+	if err := c.GetJSON(context.Background(), "test-credential", "/api/v1/events/evt-1", nil, nil); err != nil {
+		t.Fatalf("GetJSON: %v", err)
+	}
+	if wait != 5*time.Second {
+		t.Errorf("retry wait = %s, want 5s", wait)
+	}
+}
+
+// TestPostIsNotRetried checks that the retry policy is specific to reads. A refused
+// write must not be repeated, because repeating it could repeat the write itself.
+func TestPostIsNotRetried(t *testing.T) {
+	c, requests := sequenceHub(t,
+		hubAnswer{status: http.StatusTooManyRequests, retryAfter: "1"},
+	)
+	slept := false
+	c.sleep = func(_ context.Context, _ time.Duration) error {
+		slept = true
+		return nil
+	}
+
+	err := c.PostJSON(context.Background(), "test-credential", "/api/v1/connectors", nil, nil)
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != http.StatusTooManyRequests {
+		t.Fatalf("error = %v, want a 429 *StatusError", err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
+	}
+	if slept {
+		t.Error("POST was retried after a rate-limited response")
+	}
 }
 
 // TestGetJSON checks the call the plugin makes back to the hub: the credential

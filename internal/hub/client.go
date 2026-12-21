@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,12 @@ import (
 // the console through the hub, so a hub that has stopped answering has to be given up
 // on by the caller — nothing else is going to notice it hanging.
 const hubTimeout = 10 * time.Second
+
+const (
+	maxHubRetries    = 3
+	maxRetryDelay    = 5 * time.Second
+	defaultRetryWait = time.Second
+)
 
 // Transport is how the plugin reaches the hub's API: the same API the console uses,
 // with whatever credential the caller's request arrived with.
@@ -35,6 +42,10 @@ type Transport struct {
 	// HTTP is the underlying client. It carries a timeout, so a call cannot outlive
 	// the patience of whoever is waiting on the plugin.
 	HTTP *http.Client
+
+	// sleep waits between retries. It is a field so a test can record the delay
+	// instead of waiting for the hub's Retry-After header in real time.
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
 // NewTransport builds the transport for a hub's address. An empty address means there
@@ -47,6 +58,20 @@ func NewTransport(baseURL string) *Transport {
 	return &Transport{
 		BaseURL: baseURL,
 		HTTP:    &http.Client{Timeout: hubTimeout},
+		sleep:   contextSleep,
+	}
+}
+
+// contextSleep waits for a retry delay unless the caller goes away first. The timer
+// and the context race is intentional: either outcome stops the retry wait promptly.
+func contextSleep(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 
@@ -122,7 +147,9 @@ func (c *Transport) PostJSON(ctx context.Context, credential, path string, body,
 }
 
 // do is both verbs: build the request, send it with the credential, and turn the
-// answer into either a decoded body or an error.
+// answer into either a decoded body or an error. A rate-limited GET is retried because
+// the hub has not answered usefully yet. A POST is never retried, because repeating a
+// write could repeat its effect.
 func (c *Transport) do(ctx context.Context, method, credential, path string, query url.Values, body, out any) error {
 	base, err := url.Parse(c.BaseURL)
 	if err != nil {
@@ -155,26 +182,59 @@ func (c *Transport) do(ctx context.Context, method, credential, path string, que
 		req.Header.Set("Authorization", "Bearer "+credential)
 	}
 
-	res, err := c.HTTP.Do(req)
-	if err != nil {
-		// The text of a transport error names the URL, which is the hub's address
-		// and the path — never the credential, which travels in a header.
-		return fmt.Errorf("hub request for %s: %w", path, err)
+	sleep := c.sleep
+	if sleep == nil {
+		sleep = contextSleep
 	}
-	defer func() { _ = res.Body.Close() }()
+	retries := 0
+	for {
+		res, err := c.HTTP.Do(req)
+		if err != nil {
+			// The text of a transport error names the URL, which is the hub's address
+			// and the path — never the credential, which travels in a header.
+			return fmt.Errorf("hub request for %s: %w", path, err)
+		}
 
-	// 2xx is the success band, not 200 alone: an API that answers 204 or 206 is
-	// still answering.
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		// The body is read before it is dropped: it is the only place the hub says
-		// why it refused, and a status alone has never been enough to find out.
-		return &StatusError{Code: res.StatusCode, Body: errorBody(res.Body)}
-	}
-	if out == nil {
+		retryable := res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusServiceUnavailable
+		if method == http.MethodGet && retryable && retries < maxHubRetries {
+			// Retry-After is an integer number of seconds. A missing or invalid value
+			// means one second, and no single wait exceeds the five-second bound.
+			delay := retryDelay(res.Header.Get("Retry-After"))
+			_ = res.Body.Close()
+			if err := sleep(ctx, delay); err != nil {
+				return err
+			}
+			retries++
+			continue
+		}
+		defer func() { _ = res.Body.Close() }()
+
+		// 2xx is the success band, not 200 alone: an API that answers 204 or 206 is
+		// still answering.
+		if res.StatusCode < 200 || res.StatusCode >= 300 {
+			// The body is read before it is dropped: it is the only place the hub says
+			// why it refused, and a status alone has never been enough to find out.
+			return &StatusError{Code: res.StatusCode, Body: errorBody(res.Body)}
+		}
+		if out == nil {
+			return nil
+		}
+		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+			return fmt.Errorf("hub response for %s: %w", path, err)
+		}
 		return nil
 	}
-	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
-		return fmt.Errorf("hub response for %s: %w", path, err)
+}
+
+// retryDelay turns Retry-After into a bounded wait. Invalid and negative values use
+// the default rather than becoming an immediate retry or an unbounded timer.
+func retryDelay(value string) time.Duration {
+	seconds, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || seconds < 0 {
+		return defaultRetryWait
 	}
-	return nil
+	if seconds > int64(maxRetryDelay/time.Second) {
+		return maxRetryDelay
+	}
+	return time.Duration(seconds) * time.Second
 }

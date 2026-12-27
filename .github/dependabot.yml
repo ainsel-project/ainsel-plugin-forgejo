@@ -13,6 +13,10 @@ updates:
       actions:
         patterns:
           - "*"
+    # cosign 3 changes the signature format AInsel verifies (see release.yml).
+    ignore:
+      - dependency-name: "sigstore/cosign-installer"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "gomod"
     directory: "/"

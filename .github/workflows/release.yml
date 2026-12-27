@@ -99,8 +99,12 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
+      # Held at v3 (cosign 2.x) on purpose: cosign-installer v4 brings cosign 3,
+      # whose default signature format AInsel's plugin signature check cannot
+      # verify yet ("bundle support for image signatures is not yet implemented").
+      # Ignored in .github/dependabot.yml until it can.
       - name: Install cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
 
       # Keyless: the signature carries the workflow's OIDC identity as a
       # certificate, so verification is done against the repo and workflow ref.

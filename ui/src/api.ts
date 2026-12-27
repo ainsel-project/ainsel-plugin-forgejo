@@ -92,13 +92,6 @@ export interface ItemResponse {
   item: Item;
 }
 
-// InvocationResponse is what /api/invocations/{id}/work returns.
-export interface InvocationResponse {
-  item: Item;
-  siblingsCostUsd?: number | null;
-  siblingsCostKnown: boolean;
-}
-
 // -- the observed groups ---------------------------------------------------------
 
 // ObserveResponse is the GET answer: the observed group names, never null. An
@@ -134,5 +127,5 @@ export interface WorkApi {
   get(
     path: string,
     init?: { query?: Record<string, string> },
-  ): Promise<WorkResponse | NowResponse | ItemResponse | InvocationResponse>;
+  ): Promise<WorkResponse | NowResponse | ItemResponse>;
 }

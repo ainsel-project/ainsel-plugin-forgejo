@@ -75,7 +75,7 @@ nothing else is lost.
 ## The manifest
 
 `ainsel-plugin.json` is the contract with the hub: the UI entry and its three
-pages (`/now`, `/work`, `/settings`) and two slots, the API base path, the MCP
+pages (`/now`, `/work`, `/settings`) and one slot, the API base path, the MCP
 path and each tool's audience, the three permissions, and the plugin API level
 (`pluginApi: 1.1`). The binary checks at start that the paths the manifest
 declares are the paths the server actually mounts, and refuses to start if they

@@ -8,5 +8,4 @@ export { LivePage } from "./LivePage";
 export { WorkPage } from "./WorkPage";
 export { SettingsPage } from "./SettingsPage";
 export { NotFoundPage } from "./NotFoundPage";
-export { ForgejoInvocationPanel } from "./ForgejoInvocationPanel";
 export { ForgejoAgentPanel } from "./ForgejoAgentPanel";

@@ -30,7 +30,6 @@
       }
     ],
     "slots": {
-      "invocation.panel": "ForgejoInvocationPanel",
       "agent.panel": "ForgejoAgentPanel"
     }
   },

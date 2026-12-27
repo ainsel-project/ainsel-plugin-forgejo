@@ -72,10 +72,10 @@ function importSpecifiers(source: string): string[] {
 // The components the built bundle must export. The console resolves each page and
 // slot by name, so a name the bundle does not export is a page that renders
 // nothing. The list is the manifest's, and only the manifest's: Live, Work and
-// Settings (the observation-only pages) plus the two slots. SetupPage and the
+// Settings (the observation-only pages) plus the agent slot. SetupPage and the
 // old settings page left the bundle with the wizard; a page the manifest does
 // not declare must not creep back in as an export.
-const EXPECTED_COMPONENTS = ["LivePage", "WorkPage", "SettingsPage", "ForgejoInvocationPanel", "ForgejoAgentPanel"];
+const EXPECTED_COMPONENTS = ["LivePage", "WorkPage", "SettingsPage", "ForgejoAgentPanel"];
 
 // Whether the ES bundle exports `name`: either in a trailing
 // `export { ... }` statement (honouring `local as exported` renames) or
@@ -117,13 +117,13 @@ describe("dist/index.js", () => {
   it("exports every page and slot component the console resolves", () => {
     // The console loads this bundle and resolves each page and each slot by the
     // name the manifest carries, so a name the bundle does not export is a page
-    // that renders nothing. Three pages and two slots: the count is checked so a list whose names
+    // that renders nothing. Three pages and one slot: the count is checked so a list whose names
     // went missing cannot make the loop below vacuous.
-    expect(EXPECTED_COMPONENTS).toHaveLength(5);
+    expect(EXPECTED_COMPONENTS).toHaveLength(4);
     for (const name of EXPECTED_COMPONENTS) {
       expect(hasExport(bundle(), name)).toBe(true);
     }
-    for (const gone of ["SetupPage", "SettingsForm"]) {
+    for (const gone of ["SetupPage", "SettingsForm", "ForgejoInvocationPanel"]) {
       expect(hasExport(bundle(), gone)).toBe(false);
     }
   });

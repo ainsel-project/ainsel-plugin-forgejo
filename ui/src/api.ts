@@ -92,13 +92,6 @@ export interface ItemResponse {
   item: Item;
 }
 
-// InvocationResponse is what /api/invocations/{id}/work returns.
-export interface InvocationResponse {
-  item: Item;
-  siblingsCostUsd?: number | null;
-  siblingsCostKnown: boolean;
-}
-
 // -- the observed groups ---------------------------------------------------------
 
 // ObserveResponse is the GET answer: the observed group names, never null. An
@@ -131,8 +124,5 @@ export function putObserve(api: HttpClient, groups: string[]): Promise<PutObserv
 
 // WorkApi is the slice of the SDK's HttpClient the UI uses for work endpoints.
 export interface WorkApi {
-  get(
-    path: string,
-    init?: { query?: Record<string, string> },
-  ): Promise<WorkResponse | NowResponse | ItemResponse | InvocationResponse>;
+  get(path: string, init?: { query?: Record<string, string> }): Promise<WorkResponse | NowResponse | ItemResponse>;
 }

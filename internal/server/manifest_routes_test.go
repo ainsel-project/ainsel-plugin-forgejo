@@ -186,17 +186,16 @@ func TestShippedManifestIsValid(t *testing.T) {
 		}
 	}
 
-	// Only the four slot ids AInsel accepts, and this plugin fills two of them.
+	// Only the four slot ids AInsel accepts, and this plugin fills one of them.
 	for slot, component := range map[string]string{
-		"invocation.panel": "ForgejoInvocationPanel",
-		"agent.panel":      "ForgejoAgentPanel",
+		"agent.panel": "ForgejoAgentPanel",
 	} {
 		if got := m.UI.Slots[slot]; got != component {
 			t.Errorf(`ui.slots[%q] = %q, want %q`, slot, got, component)
 		}
 	}
-	if len(m.UI.Slots) != 2 {
-		t.Errorf("manifest fills %d slots, want the invocation and the agent panel", len(m.UI.Slots))
+	if len(m.UI.Slots) != 1 {
+		t.Errorf("manifest fills %d slots, want the agent panel only", len(m.UI.Slots))
 	}
 
 	// What the plugin asks for is the whole ask, and every entry of it is the

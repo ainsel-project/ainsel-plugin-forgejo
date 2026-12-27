@@ -50,9 +50,7 @@ that is an empty answer, not an error.
 | **Issues & PRs** | `/work` | everyone | The work view: threads, runs, cost, links to Forgejo. |
 | **Settings** | `/settings` | everyone reads, admins edit | The list of AInsel groups the plugin observes. |
 
-Its two slot components add a Forgejo panel to an agent's page and to an
-invocation's detail, so a run you reach from the console still names the issue or
-pull request it was about.
+Its one slot component adds a Forgejo panel to an agent's page.
 
 ## Where the documents are
 

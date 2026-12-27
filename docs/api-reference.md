@@ -50,7 +50,7 @@ Seven routes, seven tools. Each tool calls the same service method its route cal
 | `GET /api/work` | The work view: items grouped by repository, each with its runs, cost and Forgejo URL. | `since`, `repo`, `agent` | `list_work` |
 | `GET /api/work/{owner}/{repo}/{number}` | One thread and every run that touched it. | — | `get_work_item` |
 | `GET /api/agents/{name}/work` | The work one agent has touched. | `since` | `get_agent_work` |
-| `GET /api/invocations/{id}/work` | The thread behind one run — what the invocation panel renders. | — | `get_invocation_work` |
+| `GET /api/invocations/{id}/work` | The thread behind one run, and what its other runs cost. | — | `get_invocation_work` |
 | `GET /api/observe` | The observed AInsel group names: `{"groups":[…]}`. | — | `observe_get` |
 | `PUT /api/observe` | Replace the observed-groups list. Body: `{"groups":[…]}`. **Admin only** — a non-admin caller gets `403 admin only` and nothing is stored. The answer carries `warnings` for names with no agent visible to the caller. | — | `observe_update` |
 

@@ -124,8 +124,5 @@ export function putObserve(api: HttpClient, groups: string[]): Promise<PutObserv
 
 // WorkApi is the slice of the SDK's HttpClient the UI uses for work endpoints.
 export interface WorkApi {
-  get(
-    path: string,
-    init?: { query?: Record<string, string> },
-  ): Promise<WorkResponse | NowResponse | ItemResponse>;
+  get(path: string, init?: { query?: Record<string, string> }): Promise<WorkResponse | NowResponse | ItemResponse>;
 }

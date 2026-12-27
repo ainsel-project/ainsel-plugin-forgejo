@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.5.1...v0.5.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **release:** sign releases with cosign 2 again ([2b7ff85](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/2b7ff8525f6a375430c203a1cc342cb46c733661))
+* **release:** sign releases with cosign 2 again ([f75a41e](https://github.com/ainsel-project/ainsel-plugin-forgejo/commit/f75a41eb1c369019b90cef43dfe0e91e225993a6))
+
 ## [0.5.1](https://github.com/ainsel-project/ainsel-plugin-forgejo/compare/v0.5.0...v0.5.1) (2026-12-27)
 
 

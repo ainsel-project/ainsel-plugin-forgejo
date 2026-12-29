@@ -16,7 +16,7 @@ Documentation lives in [`docs/`](docs/) and is published at **[ainsel-project.gi
 
 ## Pages
 
-The plugin contributes three pages to the AInsel console, plus a panel on an agent's page:
+The plugin contributes three pages to the AInsel console:
 
 - **Live** (`/now`) — a self-updating board of the last 24 hours: agents working, running and waiting counts, an hour-by-hour activity strip, agent time by role, and queues of what is waiting, working and just finished.
 - **Issues & PRs** (`/work`) — the work view: repositories, issues, pull requests and their runs, with cost, duration and links to Forgejo. Click a row to open its runs and totals.

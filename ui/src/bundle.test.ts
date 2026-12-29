@@ -69,13 +69,13 @@ function importSpecifiers(source: string): string[] {
   return [...new Set(specifiers)];
 }
 
-// The components the built bundle must export. The console resolves each page and
-// slot by name, so a name the bundle does not export is a page that renders
-// nothing. The list is the manifest's, and only the manifest's: Live, Work and
-// Settings (the observation-only pages) plus the agent slot. SetupPage and the
-// old settings page left the bundle with the wizard; a page the manifest does
-// not declare must not creep back in as an export.
-const EXPECTED_COMPONENTS = ["LivePage", "WorkPage", "SettingsPage", "ForgejoAgentPanel"];
+// The components the built bundle must export. The console resolves each page
+// by name, so a name the bundle does not export is a page that renders nothing.
+// The list is the manifest's, and only the manifest's: Live, Work and Settings
+// (the observation-only pages). SetupPage and the old settings page left the
+// bundle with the wizard; a page the manifest does not declare must not creep
+// back in as an export.
+const EXPECTED_COMPONENTS = ["LivePage", "WorkPage", "SettingsPage"];
 
 // Whether the ES bundle exports `name`: either in a trailing
 // `export { ... }` statement (honouring `local as exported` renames) or
@@ -114,16 +114,16 @@ describe("dist/index.js", () => {
     expect(source).toMatch(/\bimport\b[^;]*from\s*["']@ainsel\/plugin-sdk["']/);
   });
 
-  it("exports every page and slot component the console resolves", () => {
-    // The console loads this bundle and resolves each page and each slot by the
-    // name the manifest carries, so a name the bundle does not export is a page
-    // that renders nothing. Three pages and one slot: the count is checked so a list whose names
+  it("exports every page component the console resolves", () => {
+    // The console loads this bundle and resolves each page by the name the
+    // manifest carries, so a name the bundle does not export is a page that
+    // renders nothing. Three pages: the count is checked so a list whose names
     // went missing cannot make the loop below vacuous.
-    expect(EXPECTED_COMPONENTS).toHaveLength(4);
+    expect(EXPECTED_COMPONENTS).toHaveLength(3);
     for (const name of EXPECTED_COMPONENTS) {
       expect(hasExport(bundle(), name)).toBe(true);
     }
-    for (const gone of ["SetupPage", "SettingsForm", "ForgejoInvocationPanel"]) {
+    for (const gone of ["SetupPage", "SettingsForm", "ForgejoInvocationPanel", "ForgejoAgentPanel"]) {
       expect(hasExport(bundle(), gone)).toBe(false);
     }
   });

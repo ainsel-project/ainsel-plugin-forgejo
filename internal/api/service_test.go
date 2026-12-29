@@ -878,8 +878,8 @@ func TestItemFindsOneThread(t *testing.T) {
 	}
 }
 
-// TestAgentWorkListsTheItemsAnAgentTouched is the agent slot's question: what has this
-// agent worked on — the threads, with the pulls still filed under the issues they close.
+// TestAgentWorkListsTheItemsAnAgentTouched checks what this agent worked on — the threads,
+// with the pulls still filed under the issues they close.
 func TestAgentWorkListsTheItemsAnAgentTouched(t *testing.T) {
 	svc := testService(t)
 

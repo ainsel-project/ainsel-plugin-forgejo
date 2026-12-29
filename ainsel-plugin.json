@@ -28,10 +28,7 @@
         "icon": "sliders-horizontal",
         "component": "SettingsPage"
       }
-    ],
-    "slots": {
-      "agent.panel": "ForgejoAgentPanel"
-    }
+    ]
   },
   "api": {
     "basePath": "/api"

@@ -360,7 +360,7 @@ func TestItemRouteServesOneThread(t *testing.T) {
 	})
 }
 
-// TestAgentWorkRouteServesTheAgentsThreads is the agent slot's route.
+// TestAgentWorkRouteServesTheAgentsThreads is the agent work route.
 func TestAgentWorkRouteServesTheAgentsThreads(t *testing.T) {
 	h := testHandler(t, newSpy(), groupList(groupApps))
 

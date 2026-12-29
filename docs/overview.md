@@ -50,8 +50,6 @@ that is an empty answer, not an error.
 | **Issues & PRs** | `/work` | everyone | The work view: threads, runs, cost, links to Forgejo. |
 | **Settings** | `/settings` | everyone reads, admins edit | The list of AInsel groups the plugin observes. |
 
-Its one slot component adds a Forgejo panel to an agent's page.
-
 ## Where the documents are
 
 Every page of this site is a markdown file in the repository's `docs/` directory,

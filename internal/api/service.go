@@ -263,9 +263,8 @@ func (s *WorkService) Item(ctx context.Context, repo string, number int) (*work.
 	return nil, nil
 }
 
-// AgentWork returns the threads one agent has touched, newest first — the answer to the
-// question an agent's panel asks. The pulls stay nested in the issues their runs close, so the
-// list reads as work rather than as a run log.
+// AgentWork returns the threads one agent has touched, newest first. The pulls stay nested
+// in the issues their runs close, so the list reads as work rather than as a run log.
 func (s *WorkService) AgentWork(ctx context.Context, agent string) ([]work.Item, error) {
 	groups, err := s.Work(ctx, Filter{Agent: agent})
 	if err != nil {
